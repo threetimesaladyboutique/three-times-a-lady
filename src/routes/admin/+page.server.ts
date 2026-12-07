@@ -1,0 +1,58 @@
+import { fail } from '@sveltejs/kit';
+import { moveOrder, moveOrderBack, ownerOrder, ownerOrders, type OrderStatus } from '$lib/server/orders';
+import { ownerOnly } from '$lib/server/owner/sessions';
+import { publicOrigin } from '$lib/server/mcp/env';
+import { CHANGE_GUIDE } from '$lib/server/mcp/tools';
+import { orderEmailsOff } from '$lib/server/orderEmail';
+import { TODAY_STEPS, todayList, waitingText } from '$lib/server/today';
+import type { Actions, PageServerLoad } from './$types';
+
+const TABS = ['open', 'pending_payment', 'picked_up', 'cancelled', 'all'] as const;
+const MOVES: OrderStatus[] = ['ordered', 'ready', 'picked_up', 'cancelled'];
+const BACK_TO: OrderStatus[] = ['paid', 'ordered', 'ready'];
+const SAID: Partial<Record<OrderStatus, string>> = { ordered: 'marked as ordered', ready: 'marked ready for pickup', picked_up: 'marked picked up', cancelled: 'cancelled' };
+
+export const load: PageServerLoad = async ({ locals, url, platform }) => {
+  const asked = url.searchParams.get('show');
+  const show = (TABS as readonly string[]).includes(asked ?? '') ? (asked as (typeof TABS)[number]) : 'open';
+  const muse = { url: `${publicOrigin(platform!.env)}/mcp`, examples: CHANGE_GUIDE.map((g) => g.she_says) };
+  const orders = await ownerOrders(locals.db, show, 100);
+  const openOrders = show === 'open' ? orders : await ownerOrders(locals.db, 'open', 100);
+  const dingOrders = openOrders.map((o) => ({ number: o.number, status: o.status }));
+  const today = show === 'open' ? todayList(orders, new Date()) : null;
+  const waiting: Record<string, string> = {};
+  if (today) for (const { step } of TODAY_STEPS) for (const o of today[step]) waiting[o.number] = waitingText(step, o.days);
+  return { show, orders, today: today ? { summary: today.summary, steps: TODAY_STEPS.map(({ step, status, heading }) => ({ status, heading, numbers: today[step].map((o) => o.number) })) } : null, waiting, dingOrders, muse, mailOff: orderEmailsOff(platform!.env, locals.settings) !== null };
+};
+
+export const actions: Actions = {
+  move: async ({ locals, request }) => {
+    ownerOnly(locals);
+    const form = await request.formData();
+    const number = String(form.get('number') ?? '');
+    const to = String(form.get('to') ?? '') as OrderStatus;
+    if (!MOVES.includes(to)) return fail(422, { problem: 'Pick what happened to the order.' });
+    try {
+      const from = (await ownerOrder(locals.db, number))?.status;
+      const order = await moveOrder(locals.db, number, to, '');
+      const undo = from && BACK_TO.includes(from) ? { action: '?/moveBack', fields: { number: order.number, from, to } } : undefined;
+      const said = order.ship && to === 'picked_up' ? 'marked shipped' : order.ship && to === 'ordered' ? 'marked ordered, shipping to the customer' : order.ship && to === 'ready' ? 'marked here, ready to ship' : SAID[to];
+      return { done: `${order.number}: ${said}.`, undo };
+    } catch (e) {
+      return fail(409, { problem: (e as Error).message });
+    }
+  },
+  moveBack: async ({ locals, request }) => {
+    ownerOnly(locals);
+    const form = await request.formData();
+    const from = String(form.get('from') ?? '') as OrderStatus;
+    const to = String(form.get('to') ?? '') as OrderStatus;
+    if (!BACK_TO.includes(from) || !MOVES.includes(to)) return fail(422, { problem: 'That order can’t be put back.' });
+    try {
+      const order = await moveOrderBack(locals.db, String(form.get('number') ?? ''), from, to);
+      return { done: `${order.number}: put back.` };
+    } catch (e) {
+      return fail(409, { problem: (e as Error).message });
+    }
+  },
+};

@@ -1,0 +1,16 @@
+{
+  "name": "three-times-a-lady",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "alias": { "sveltekit-worker": "./.svelte-kit/cloudflare/_worker.js", "$lib": "./src/lib" },
+  "assets": { "binding": "ASSETS", "directory": ".svelte-kit/cloudflare" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "three-times-a-lady-db", "database_id": "c17f4e18-ebbe-43bb-a4d8-3884f54b10ec", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "three-times-a-lady-photos","preview_bucket_name": "three-times-a-lady-photos" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "ce16cfb0309a406483b9189bcc90397f" }],
+  "send_email": [{ "name": "EMAIL" }],
+  "triggers": { "crons": ["0 13 * * *"] },
+  "vars": { "IMAGE_RESIZING": "off" }
+}
