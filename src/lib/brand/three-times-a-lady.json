@@ -161,6 +161,36 @@
       "ink": "#0e0b0d",
       "gold": "#c39a43",
       "gold2": "#f0d78c"
+    },
+    "layout": {
+      "order": [
+        "hero",
+        "trust",
+        "shop",
+        "how",
+        "about",
+        "more",
+        "visit"
+      ],
+      "hidden": [],
+      "shop_button": "Shop the purses",
+      "shop_eyebrow": "The collection",
+      "shop_title": "Shop",
+      "shop_script": "purses",
+      "how_eyebrow": "How it works",
+      "how_title": "No more ordering",
+      "how_script": "in the comments",
+      "how_sub": "Pick what you love, pay online, and it's yours.",
+      "step1_title": "Pick your purse",
+      "step1_text": "Browse the collection and add your favorites to your bag.",
+      "step2_title": "Check out online",
+      "step2_text": "Pay from your phone. You get a confirmation by email.",
+      "more_eyebrow": "In the store",
+      "more_title": "More to",
+      "more_script": "love",
+      "more_sub": "Purses are online first. Come see the rest in person.",
+      "visit_eyebrow": "Visit us",
+      "visit_title": "Come see us"
     }
   },
   "categories": [

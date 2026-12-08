@@ -4,10 +4,10 @@ This is the owner's own copy of her store. Every push to `main` builds and deplo
 
 ## 1. Easy changes go through the store, not the code
 
-Purses, photos, prices, sales, sold or hidden purses, her photo, the big top photo, hours, closed days, the announcement banner, her About story, the home page words, phone, address and links, pickup instructions, return policy, lead time, colors and the script font are all stored in the store's database. A brand new store is filled in with one `setup_store` call (see `SETUP-PASTE.md`). Change them with the store's own tools:
+Purses, photos, prices, sales, sold or hidden purses, her photo, the big top photo, hours, closed days, the announcement banner, her About story, the home page words, the order of the home page sections and which ones show, phone, address and links, pickup instructions, return policy, lead time, colors and the script font are all stored in the store's database. A brand new store is filled in with one `setup_store` call (see `SETUP-PASTE.md`). Change them with the store's own tools:
 
 - `/mcp` on her website: the store's MCP server. Call `what_can_i_change` first; it lists every kind of change, the tool that does it and the exact field names.
-- `/admin` on her website: the store manager she signs in to.
+- `/admin` on her website: the store manager she signs in to. Its Page editor (`/admin/page`) arranges the home page with a live preview; Muse does the same with `arrange_home_page`.
 
 Card payments are turned on in Square and the Cloudflare dashboard, with no code change: walk her through `SQUARE.md`.
 
@@ -15,7 +15,7 @@ These changes show on the site at once, with no commit and no deploy. Never hard
 
 ## 2. Change code only for what the tools can't do
 
-New kinds of pages, layout and new features are code. When something she asks for could be a setting, add it to the editable settings (`src/lib/server/owner/settings.ts`, the tools in `src/lib/server/mcp/tools.ts`, and `/admin/store`) rather than typing it into a page, so she can change it herself next time. Keep existing tool names and arguments as they are: Muse is connected to them.
+New kinds of pages, new kinds of home page sections and new features are code. When something she asks for could be a setting, add it to the editable settings (`src/lib/server/owner/settings.ts`, the tools in `src/lib/server/mcp/tools.ts`, and `/admin/store`) rather than typing it into a page, so she can change it herself next time. Keep existing tool names and arguments as they are: Muse is connected to them.
 
 ## 3. Check before you push
 

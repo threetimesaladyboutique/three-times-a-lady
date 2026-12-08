@@ -3,11 +3,9 @@ import { changeSettings } from '$lib/server/owner/settings';
 import { OwnerProblem } from '$lib/server/owner/purses';
 import { ownerOnly } from '$lib/server/owner/sessions';
 import { loadSettings } from '$lib/server/settings';
-import { plainPhotoProblem } from '$lib/server/admin/purseForm';
-import { PhotoProblem, readPicture } from '$lib/server/owner/images';
-import { clearStorePhoto, setStorePhoto, STORE_PHOTO_SPOTS, type StorePhotoSpot } from '$lib/server/owner/storePhotos';
 import { THEME_COLORS, themeChanges } from '$lib/server/admin/themeForm';
 import { DEFAULT_SETTINGS, SCRIPT_FONTS } from '$lib/settings';
+import { clearStorePhotoFromForm, storePhotoFromForm } from '$lib/server/admin/storePhotoForms';
 import { tracked, undoFromForm } from '$lib/server/admin/tracked';
 import { publicOrigin } from '$lib/server/mcp/env';
 import { orderEmailsOff, sendTestOrderEmail } from '$lib/server/orderEmail';
@@ -111,11 +109,6 @@ function settled<K extends Record<string, unknown>>(r: { problem: string } | { d
   return 'problem' in r ? fail(422, { ...keep, problem: r.problem }) : r;
 }
 
-function spotFrom(form: FormData): StorePhotoSpot | null {
-  const spot = String(form.get('spot') ?? '');
-  return (STORE_PHOTO_SPOTS as readonly string[]).includes(spot) ? (spot as StorePhotoSpot) : null;
-}
-
 export const actions: Actions = {
   kit: async ({ locals, request, platform }) => {
     ownerOnly(locals);
@@ -132,27 +125,11 @@ export const actions: Actions = {
   },
   photo: async ({ locals, request, platform }) => {
     ownerOnly(locals);
-    const form = await request.formData();
-    const spot = spotFrom(form);
-    if (!spot) return fail(422, { problem: 'Pick which photo to change.' });
-    const file = form.get('photos') ?? form.get('photo');
-    if (!(file instanceof File) || file.size === 0) return fail(422, { problem: 'Pick a photo first.' });
-    let picture;
-    try {
-      picture = readPicture(new Uint8Array(await file.arrayBuffer()));
-    } catch (e) {
-      if (e instanceof PhotoProblem) return fail(422, { problem: plainPhotoProblem(e.message) });
-      throw e;
-    }
-    const { change_id } = await tracked(locals.db, { settings: [spot] }, () => setStorePhoto(locals.db, platform!.env.PHOTOS, spot, picture), () => (spot === 'about' ? 'Changed your photo' : 'Changed the top photo'));
-    return { done: spot === 'about' ? 'Your photo is on the site.' : 'The top photo is on the site.', change_id };
+    return storePhotoFromForm(locals.db, platform!.env.PHOTOS, await request.formData());
   },
   clearPhoto: async ({ locals, request }) => {
     ownerOnly(locals);
-    const spot = spotFrom(await request.formData());
-    if (!spot) return fail(422, { problem: 'Pick which photo to remove.' });
-    const { change_id } = await tracked(locals.db, { settings: [spot] }, () => clearStorePhoto(locals.db, spot), () => (spot === 'about' ? 'Removed your photo' : 'Removed the top photo'));
-    return { done: 'Photo removed.', change_id };
+    return clearStorePhotoFromForm(locals.db, await request.formData());
   },
   banner: async ({ locals, request }) => {
     ownerOnly(locals);

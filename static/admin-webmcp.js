@@ -1,6 +1,6 @@
 (() => {
   if (!('modelContext' in document) || !document.modelContext) return;
-  const ASK_FIRST = new Set(['cancel_order', 'remove_photo', 'remove_sample_purses', 'set_store_photo', 'update_store_settings', 'add_purse', 'update_purse', 'update_order', 'set_cover_photo', 'setup_store', 'undo_change', 'add_style', 'rename_style', 'remove_style']);
+  const ASK_FIRST = new Set(['cancel_order', 'remove_photo', 'remove_sample_purses', 'set_store_photo', 'update_store_settings', 'add_purse', 'update_purse', 'update_order', 'set_cover_photo', 'setup_store', 'undo_change', 'add_style', 'rename_style', 'remove_style', 'arrange_home_page']);
   let id = 0;
   const call = async (method, params, signal) => {
     const res = await fetch('/admin/tools', {

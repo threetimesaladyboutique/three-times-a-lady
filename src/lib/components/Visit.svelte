@@ -5,11 +5,11 @@
   const closures = $derived(upcomingClosures(s, today));
 </script>
 
-<section id="visit">
+<section id="visit" data-part="visit">
   <div class="wrap">
     <div class="head">
-      <p class="eyebrow">Visit us</p>
-      <h2>Come see us {#if s.store.city}in <span class="script pk">{s.store.city}</span>{/if}</h2>
+      <p class="eyebrow">{s.layout.visit_eyebrow}</p>
+      <h2>{s.layout.visit_title} {#if s.store.city}in <span class="script pk">{s.store.city}</span>{/if}</h2>
       {#if s.store.legal_name}<p class="sub">{s.store.legal_name}</p>{/if}
     </div>
     <div class="visit">

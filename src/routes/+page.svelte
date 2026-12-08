@@ -6,11 +6,18 @@
   import { activeBanner, leadTime, motif, pickupOffered, shippingOffered } from '$lib/settings';
   import { effectivePriceOf } from '$lib/price';
   import { sealTextFit } from '$lib/seal';
+  import { pageOrder, partShown } from '$lib/pageLayout';
+  import { connectPreview, withDraft, type PageDraft } from '$lib/pagePreview';
+  import { onMount } from 'svelte';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
-  const s = $derived(data.settings);
+  let draft = $state.raw<PageDraft | null>(null);
+  const s = $derived(draft ? withDraft(data.settings, draft) : data.settings);
   const home = $derived(s.home);
+  const words = $derived(s.layout);
+  const parts = $derived(pageOrder(s).filter((part) => partShown(s, part)));
+  onMount(() => connectPreview((next) => (draft = next)));
   const about = $derived(s.about);
   const banner = $derived(activeBanner(s, data.today));
   const scriptWords = $derived.by(() => {
@@ -45,7 +52,8 @@
   </div>
 {/if}
 
-<div class="hero" class:dark={home.hero_style === 'dark'}>
+{#snippet hero()}
+<div class="hero" class:dark={home.hero_style === 'dark'} data-part="hero">
   <div class="glow g1"></div>
   <div class="glow g2"></div>
   <div class="wm script" aria-hidden="true">{home.watermark || 'Charm'}</div>
@@ -59,7 +67,7 @@
       </h1>
       {#if home.hero_text}<p>{home.hero_text}</p>{/if}
       <div class="row">
-        <a class="btn btn-hot" href="#shop">Shop the purses</a>
+        <a class="btn btn-hot" href="#shop">{words.shop_button || 'Shop the purses'}</a>
         {#if about.enabled}<a class="btn btn-line" href="#about">{about.button || 'About us'}</a>{:else}<a class="btn btn-line" href="#visit">Hours &amp; directions</a>{/if}
       </div>
       {#if home.ticks.length}<ul class="ticks">
@@ -115,9 +123,11 @@
     </div>
   {/if}
 </div>
+{/snippet}
 
+{#snippet trust()}
 {#if home.trust.length}
-  <div class="trust">
+  <div class="trust" data-part="trust">
     <div class="wrap">
       {#each home.trust as t}
         <div><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#{trustIcon[t.icon] ?? 'sp'}" /></svg><span><b>{t.title}</b>{t.text}</span></div>
@@ -125,12 +135,14 @@
     </div>
   </div>
 {/if}
+{/snippet}
 
-<section id="shop">
+{#snippet shop()}
+<section id="shop" data-part="shop">
   <div class="wrap">
     <div class="head">
-      <p class="eyebrow">The collection</p>
-      <h2>Shop <span class="script pk">purses</span></h2>
+      <p class="eyebrow">{words.shop_eyebrow}</p>
+      <h2>{words.shop_title} <span class="script pk">{words.shop_script}</span></h2>
       {#if home.shop_note}<p class="sub">{home.shop_note}</p>{/if}
       <div class="div"><svg viewBox="0 0 120 70" aria-hidden="true"><use href="#{motif(s)}" /></svg></div>
     </div>
@@ -146,17 +158,19 @@
     {#if shown.length === 0}<p class="empty-shop">New purses are on the way. Check back soon!</p>{/if}
   </div>
 </section>
+{/snippet}
 
-<section class="band" id="how">
+{#snippet how()}
+<section class="band" id="how" data-part="how">
   <div class="wrap">
     <div class="head">
-      <p class="eyebrow" style="color:var(--gold2)">How it works</p>
-      <h2>No more ordering <span class="script gold">in the comments</span></h2>
-      <p class="sub">Pick what you love, pay online, and it's yours.</p>
+      <p class="eyebrow" style="color:var(--gold2)">{words.how_eyebrow}</p>
+      <h2>{words.how_title} <span class="script gold">{words.how_script}</span></h2>
+      {#if words.how_sub}<p class="sub">{words.how_sub}</p>{/if}
     </div>
     <div class="steps">
-      <div class="step"><b class="gold">1</b><h3>Pick your purse</h3><p>Browse the collection and add your favorites to your bag.</p></div>
-      <div class="step"><b class="gold">2</b><h3>Check out online</h3><p>Pay from your phone. You get a confirmation by email.</p></div>
+      <div class="step"><b class="gold">1</b><h3>{words.step1_title}</h3><p>{words.step1_text}</p></div>
+      <div class="step"><b class="gold">2</b><h3>{words.step2_title}</h3><p>{words.step2_text}</p></div>
       <div class="step">
         {#if shippingOffered(s) && !pickupOffered(s)}
           <b class="gold">3</b><h3>Shipped to your door</h3>
@@ -172,9 +186,10 @@
     </div>
   </div>
 </section>
+{/snippet}
 
-{#if about.enabled}
-  <section id="about" class="about">
+{#snippet story()}
+  <section id="about" class="about" data-part="about">
     <div class="wrap">
       <div class="aphoto">
         <div class="aback leo"></div>
@@ -199,15 +214,16 @@
       </div>
     </div>
   </section>
-{/if}
+{/snippet}
 
+{#snippet more()}
 {#if home.in_store_lines.length}
-  <section class="more">
+  <section class="more" data-part="more">
     <div class="wrap">
       <div class="head">
-        <p class="eyebrow">In the store</p>
-        <h2>More to <span class="script pk">love</span></h2>
-        <p class="sub">Purses are online first. Come see the rest in person.</p>
+        <p class="eyebrow">{words.more_eyebrow}</p>
+        <h2>{words.more_title} <span class="script pk">{words.more_script}</span></h2>
+        {#if words.more_sub}<p class="sub">{words.more_sub}</p>{/if}
       </div>
       <div class="cats">
         {#each home.in_store_lines as g}
@@ -219,5 +235,15 @@
     </div>
   </section>
 {/if}
+{/snippet}
 
-<Visit {s} today={data.today} />
+{#each parts as part (part)}
+  {#if part === 'hero'}{@render hero()}
+  {:else if part === 'trust'}{@render trust()}
+  {:else if part === 'shop'}{@render shop()}
+  {:else if part === 'how'}{@render how()}
+  {:else if part === 'about'}{@render story()}
+  {:else if part === 'more'}{@render more()}
+  {:else}<Visit {s} today={data.today} />
+  {/if}
+{/each}

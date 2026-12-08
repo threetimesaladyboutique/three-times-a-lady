@@ -1,9 +1,10 @@
 import { loadSettings, saveSection } from '$lib/server/settings';
 import { SCRIPT_FONTS, type Settings, type SettingsSection } from '$lib/settings';
+import { hiddenParts, LAYOUT_HIDEABLE, PAGE_PARTS, pageOrder, TOP_PART } from '$lib/pageLayout';
 import { contrast } from './contrast';
 import { OwnerProblem } from './purses';
 
-export const EDITABLE_SECTIONS = ['store', 'home', 'about', 'banner', 'hours', 'closures', 'fulfillment', 'policies', 'catalog', 'theme'] as const;
+export const EDITABLE_SECTIONS = ['store', 'home', 'about', 'banner', 'hours', 'closures', 'fulfillment', 'policies', 'catalog', 'theme', 'layout'] as const;
 export type EditableSection = (typeof EDITABLE_SECTIONS)[number];
 
 const LOCKED_KEYS = /(^|_)(logo|icon|mark)(_|$)|^order_prefix$|^header_name$|_photo_key$|^photo_key$|^is_sample$|^story_is_sample$|^notify_emails$|^email_from_name$|^order_email_from$/;
@@ -36,6 +37,7 @@ export function nextSection(current: Settings, section: EditableSection, changes
   if (section === 'hours') return cleanHours(changes);
   if (section === 'closures') return cleanClosures(changes);
   if (section === 'theme') return cleanTheme(current.theme, changes);
+  if (section === 'layout') return mergeObject(section, { ...current.layout, order: pageOrder(current), hidden: hiddenParts(current) }, changes);
   return mergeObject(section, current[section] as Record<string, unknown>, changes);
 }
 
@@ -101,7 +103,20 @@ function mergeObject(section: string, current: Record<string, unknown>, changes:
   if (section === 'banner' && 'text' in changes) next.is_sample = false;
   if (section === 'about' && 'story' in changes) next.story_is_sample = false;
   if (section === 'fulfillment') checkShipping(next);
+  if (section === 'layout') checkLayout(next);
   return next;
+}
+
+function checkLayout(l: Record<string, unknown>): void {
+  const order = l.order as string[];
+  const parts = PAGE_PARTS as readonly string[];
+  if (order.length !== parts.length || !parts.every((part) => order.includes(part))) throw new OwnerProblem(`order should list each home page section once: ${parts.join(', ')}.`);
+  if (order[0] !== TOP_PART) throw new OwnerProblem(`"${TOP_PART}" (the top of the page) stays first in order.`);
+  const hidden = [...new Set(l.hidden as string[])];
+  if (hidden.includes('about')) throw new OwnerProblem('To hide or show her story, set enabled in the about section instead.');
+  const fixed = hidden.filter((part) => !(LAYOUT_HIDEABLE as readonly string[]).includes(part));
+  if (fixed.length > 0) throw new OwnerProblem(`hidden can only hold: ${LAYOUT_HIDEABLE.join(', ')}. ${fixed.map((part) => `"${part}"`).join(', ')} can't be hidden.`);
+  l.hidden = LAYOUT_HIDEABLE.filter((part) => hidden.includes(part));
 }
 
 function checkShipping(f: Record<string, unknown>): void {

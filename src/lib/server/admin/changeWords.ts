@@ -13,6 +13,7 @@ const SECTIONS: Record<string, string> = {
   policies: 'Return policy',
   catalog: 'Wait time and sold purses',
   theme: 'Colors',
+  layout: 'Home page words',
 };
 
 const FIELDS: Record<string, string> = {
@@ -52,6 +53,8 @@ const QUIET: Record<string, string> = {
   'fulfillment.pickup_instructions': 'Pickup instructions changed',
   'fulfillment.shipping_note': 'Shipping note changed',
   'policies.returns': 'Return policy changed',
+  'layout.order': 'Home page sections moved',
+  'layout.hidden': 'Home page sections shown or hidden',
 };
 
 const HIDDEN = new Set(['about.story_is_sample']);
