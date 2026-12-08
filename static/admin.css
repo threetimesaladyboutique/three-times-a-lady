@@ -165,5 +165,35 @@ html:has(.savebar){scroll-padding-bottom:96px}
 .ding{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:12px 14px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--blush)}
 .ding p{margin:0}
 .ding .new{font-weight:600}
-.shipform{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;width:100%}
-.shipform .trackin{flex:1 1 220px;min-width:0;font:inherit;font-size:17px;min-height:44px;border:1.5px solid #d9c2cc;border-radius:10px;padding:6px 10px;background:#fff;color:inherit}
+.rows.orders{border-top:0;display:grid;gap:12px}
+.rows.orders>li.order{display:block;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.ohead{display:flex;gap:14px;align-items:flex-start}
+.order .thumb{width:56px;height:70px}
+.order .namerow{gap:6px 10px}
+.order .when{margin-left:auto;color:var(--mute);font-size:15px;white-space:nowrap}
+.order .oitems{font-size:16px;margin-top:4px;overflow-wrap:anywhere}
+.obody{display:grid;grid-template-columns:1fr 1fr;gap:14px 28px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.ocol{min-width:0;font-size:16px;line-height:1.45}
+.olabel{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.oname{font-weight:600}
+.olinks{display:flex;flex-direction:column;align-items:flex-start}
+.adm a.olink{color:var(--deep);text-underline-offset:3px;overflow-wrap:anywhere}
+.onote{margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff8e6;color:#5c4400;font-size:15px}
+.shipto{white-space:pre-line}
+.copy{font:inherit;font-size:15px;font-weight:600;color:var(--deep);background:none;border:0;padding:0;margin-top:4px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.tracked{margin-top:8px;font-size:15px;overflow-wrap:anywhere}
+.order .acts{margin-top:14px;padding-top:14px;border-top:1px solid var(--line);align-items:center}
+.shipform .trackin{width:250px;min-width:0;font:inherit;font-size:16px;min-height:44px;border:1.5px solid #d9c2cc;border-radius:10px;padding:6px 10px;background:#fff;color:inherit}
+.acts .cancelform{margin-left:auto}
+.order .cancelform .sbtn{border-color:transparent;background:none;text-decoration:underline;text-underline-offset:3px;padding:9px 4px}
+@media (max-width:640px){
+  .rows.orders>li.order{padding:14px}
+  .order .when{margin-left:0;flex-basis:100%;white-space:normal}
+  .obody{grid-template-columns:1fr}
+  .olink,.copy{min-height:44px;display:inline-flex;align-items:center}
+  .order .acts>form{flex:1 1 100%}
+  .order .acts>form .sbtn{flex:1 1 auto}
+  .shipform .trackin{flex:1 1 100%;width:auto;font-size:17px}
+  .acts .cancelform{margin-left:0}
+  .order .cancelform .sbtn{flex:none}
+}

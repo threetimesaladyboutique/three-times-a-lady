@@ -10,6 +10,7 @@
   import Toast from '$lib/components/admin/Toast.svelte';
   import { shortDay } from '$lib/dates';
   import { money } from '$lib/money';
+  import { prettyPhone } from '$lib/phone';
   import { nextStatuses, type OrderStatus } from '$lib/orderStatus';
   import type { ActionData, PageData } from './$types';
 
@@ -33,8 +34,11 @@
   const shipLabel: Partial<Record<OrderStatus, string>> = { paid: 'Paid, order it to ship', ordered: 'Ordered, shipping', ready: 'Here, ship it', picked_up: 'Shipped' };
   const shipButton: Partial<Record<OrderStatus, string>> = { ordered: 'I ordered it (shipping to them)', ready: 'It’s here, ship it', picked_up: 'It shipped' };
   const steps = (o: { ship: boolean; status: OrderStatus }) => nextStatuses(o.status).filter((s) => s !== 'cancelled' && !(o.ship && s === 'ready'));
-  async function copyAddress(o: { customer_name: string; ship_address: string }) {
+  let copied = $state('');
+  async function copyAddress(o: { number: string; customer_name: string; ship_address: string }) {
     await navigator.clipboard?.writeText(`${o.customer_name}\n${o.ship_address}`);
+    copied = o.number;
+    setTimeout(() => copied === o.number && (copied = ''), 2000);
   }
   const here = $derived(`/admin?show=${data.show}`);
 
@@ -119,43 +123,58 @@
 
 {#snippet row(o: (typeof data.orders)[number])}
   {@const pic = o.items.find((item) => item.photo_key)?.photo_key}
-  <li>
-    {#if pic}<img class="thumb" src={photoSrc(pic, 'thumb', false)} alt="" loading="lazy" />{:else}<span class="thumb nophoto">No photo</span>{/if}
-    <div class="grow">
-      <div class="namerow">
-        <span class="title">{o.number}</span><span class="pill {o.status}">{(o.ship && shipLabel[o.status]) || label[o.status]}</span>{#if o.ship}<span class="pill">Ship</span>{/if}{#if o.is_test}<span class="pill">Test</span>{/if}{#if o.refunded_cents > 0}<span class="pill">Refunded {money(o.refunded_cents)}</span>{/if}
+  {@const track = o.ship ? trackingInfo(o.tracking) : null}
+  <li class="order">
+    <div class="ohead">
+      {#if pic}<img class="thumb" src={photoSrc(pic, 'thumb', false)} alt="" loading="lazy" />{:else}<span class="thumb nophoto">No photo</span>{/if}
+      <div class="grow">
+        <div class="namerow">
+          <span class="title">{o.number}</span><span class="pill {o.status}">{(o.ship && shipLabel[o.status]) || label[o.status]}</span>{#if o.is_test}<span class="pill">Test</span>{/if}{#if o.refunded_cents > 0}<span class="pill">Refunded {money(o.refunded_cents)}</span>{/if}
+          <span class="when">{data.waiting[o.number] ?? shortDay(o.created_at)}</span>
+        </div>
+        <div class="oitems">{#each o.items as item, i}{i ? ', ' : ''}{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}{/each}</div>
+        <div class="meta"><b>{money(o.total_cents)}</b>{#if o.ship}{' · '}{o.shipping_cents > 0 ? `includes ${money(o.shipping_cents)} shipping` : 'free shipping'}{/if}</div>
       </div>
-      <div class="meta">
-        {#each o.items as item, i}{i ? ', ' : ''}{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}{/each} · <b>{money(o.total_cents)}</b> · {data.waiting[o.number] ?? shortDay(o.created_at)}
+    </div>
+    <div class="obody">
+      <div class="ocol">
+        <div class="olabel">Customer</div>
+        <div class="oname">{o.customer_name}</div>
+        <div class="olinks">
+          <a class="olink" href="tel:{o.phone.replace(/[^\d+]/g, '')}" aria-label="Call {o.customer_name}">{prettyPhone(o.phone)}</a>
+          <a class="olink" href="mailto:{o.email}">{o.email}</a>
+        </div>
+        {#if o.customer_note}<div class="onote"><b>Note:</b> {o.customer_note}</div>{/if}
       </div>
-      <div class="meta">{o.customer_name}</div>
       {#if o.ship}
-        <div class="meta shipto" style="white-space:pre-line"><b>Ship to:</b>{'\n'}{o.customer_name}{'\n'}{o.ship_address}{o.shipping_cents > 0 ? `\nShipping paid: ${money(o.shipping_cents)}` : '\nFree shipping'}</div>
-        <button class="sbtn" type="button" onclick={() => copyAddress(o)}>Copy ship-to address</button>
-        {@const track = trackingInfo(o.tracking)}
-        {#if track}<div class="meta"><b>Tracking:</b> <a href={track.url} target="_blank" rel="noopener">{track.carrier ? `${track.carrier} ` : ''}{track.number}</a></div>{/if}
-        {#if o.status === 'picked_up' || track}
+        <div class="ocol">
+          <div class="olabel">Ship to</div>
+          <div class="shipto">{o.customer_name}{'\n'}{o.ship_address}</div>
+          <button class="copy" type="button" onclick={() => copyAddress(o)}>{copied === o.number ? 'Copied' : 'Copy address'}</button>
+          {#if track}<div class="tracked"><b>Tracking:</b> <a href={track.url} target="_blank" rel="noopener">{track.carrier ? `${track.carrier} ` : ''}{track.number}</a></div>{/if}
+        </div>
+      {/if}
+    </div>
+    {#if o.cancel_reason}<div class="meta">{o.cancel_reason === 'Cancelled by the store.' ? 'Cancelled by you.' : `Cancelled: ${o.cancel_reason}`}</div>{/if}
+    {#if steps(o).length || nextStatuses(o.status).includes('cancelled') || (o.ship && (o.status === 'picked_up' || track))}
+      <div class="acts">
+        {#each steps(o) as to, i (to)}
+          <form method="post" action="?/move" use:enhance={keep} class:shipform={o.ship && to === 'picked_up'}>
+            <input type="hidden" name="number" value={o.number} /><input type="hidden" name="to" value={to} />
+            {#if o.ship && to === 'picked_up'}<input class="trackin" name="tracking" placeholder="Tracking number (optional)" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tracking number for {o.number}" />{/if}
+            <button class="sbtn" class:hot={i === 0} type="submit">{(o.ship && shipButton[to]) || button[to]}</button>
+          </form>
+        {/each}
+        {#if o.ship && (o.status === 'picked_up' || track)}
           <form class="shipform" method="post" action="?/tracking" use:enhance={keep}>
             <input type="hidden" name="number" value={o.number} />
             <input class="trackin" name="tracking" value={o.tracking} placeholder="Paste tracking number" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tracking number for {o.number}" />
             <button class="sbtn" type="submit">{track ? 'Save tracking' : 'Add tracking'}</button>
           </form>
         {/if}
-      {/if}
-      {#if o.customer_note}<div class="meta">Note: {o.customer_note}</div>{/if}
-      {#if o.cancel_reason}<div class="meta">{o.cancel_reason === 'Cancelled by the store.' ? 'Cancelled by you.' : `Cancelled: ${o.cancel_reason}`}</div>{/if}
-      <div class="acts">
-        {#each steps(o) as to, i (to)}
-          <form method="post" action="?/move" use:enhance={keep} class:shipform={o.ship && to === 'picked_up'}>
-            <input type="hidden" name="number" value={o.number} /><input type="hidden" name="to" value={to} />
-            {#if o.ship && to === 'picked_up'}<input class="trackin" name="tracking" placeholder="Paste tracking number (optional)" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tracking number for {o.number}" />{/if}
-            <button class="sbtn" class:hot={i === 0} type="submit">{(o.ship && shipButton[to]) || button[to]}</button>
-          </form>
-        {/each}
-        <a class="sbtn" href="tel:{o.phone.replace(/[^\d+]/g, '')}">Call {o.phone}</a>
-        <a class="sbtn" href="mailto:{o.email}">Email</a>
         {#if nextStatuses(o.status).includes('cancelled')}
           <form
+            class="cancelform"
             method="post"
             action="?/move"
             use:enhance={({ cancel }) => {
@@ -168,7 +187,7 @@
           </form>
         {/if}
       </div>
-    </div>
+    {/if}
   </li>
 {/snippet}
 
@@ -180,13 +199,13 @@
     {@const list = step.numbers.map((n) => data.orders.find((o) => o.number === n)!)}
     {#if list.length}
       <h2 class="todo-head">{step.heading} <span class="count">{list.length}</span></h2>
-      <ul class="rows">
+      <ul class="rows orders">
         {#each list as o (o.number)}{@render row(o)}{/each}
       </ul>
     {/if}
   {/each}
 {:else}
-  <ul class="rows">
+  <ul class="rows orders">
     {#each data.orders as o (o.number)}{@render row(o)}{/each}
   </ul>
 {/if}
