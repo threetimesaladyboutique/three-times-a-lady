@@ -1,5 +1,6 @@
 import type { Settings } from '$lib/settings';
 import { subtotal, type BagLine } from './bag';
+import { cleanTracking } from '$lib/tracking';
 
 import { nextStatuses, type OrderStatus } from '$lib/orderStatus';
 export { nextStatuses, type OrderStatus };
@@ -27,6 +28,7 @@ export type Order = {
   ship: boolean;
   shipping_cents: number;
   ship_address: string;
+  tracking: string;
   items: OrderItem[];
 };
 
@@ -211,6 +213,14 @@ export async function ownerOrders(db: D1Database, filter: OwnerOrderFilter = 'op
 export async function ownerOrder(db: D1Database, number: string): Promise<Order | null> {
   const row = await db.prepare('SELECT number, access_key FROM orders WHERE number = ?').bind(number.trim().toUpperCase()).first<{ number: string; access_key: string }>();
   return row ? findOrder(db, row.number, row.access_key) : null;
+}
+
+export async function setTracking(db: D1Database, number: string, raw: string): Promise<Order> {
+  const order = await ownerOrder(db, number);
+  if (!order) throw new Error(`There is no order ${number}.`);
+  if (!order.ship) throw new Error(`Order ${order.number} is not a shipped order.`);
+  await db.prepare('UPDATE orders SET tracking = ? WHERE id = ?').bind(cleanTracking(raw), order.id).run();
+  return (await ownerOrder(db, order.number))!;
 }
 
 export async function moveOrder(db: D1Database, number: string, to: OrderStatus, reason = ''): Promise<Order> {

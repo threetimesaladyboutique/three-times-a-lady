@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { moveOrder, moveOrderBack, ownerOrder, ownerOrders, type OrderStatus } from '$lib/server/orders';
+import { moveOrder, moveOrderBack, ownerOrder, ownerOrders, setTracking, type OrderStatus } from '$lib/server/orders';
 import { ownerOnly } from '$lib/server/owner/sessions';
 import { publicOrigin } from '$lib/server/mcp/env';
 import { CHANGE_GUIDE } from '$lib/server/mcp/tools';
@@ -34,10 +34,22 @@ export const actions: Actions = {
     if (!MOVES.includes(to)) return fail(422, { problem: 'Pick what happened to the order.' });
     try {
       const from = (await ownerOrder(locals.db, number))?.status;
-      const order = await moveOrder(locals.db, number, to, '');
+      let order = await moveOrder(locals.db, number, to, '');
+      const tracking = String(form.get('tracking') ?? '').trim();
+      if (order.ship && to === 'picked_up' && tracking) order = await setTracking(locals.db, order.number, tracking);
       const undo = from && BACK_TO.includes(from) ? { action: '?/moveBack', fields: { number: order.number, from, to } } : undefined;
       const said = order.ship && to === 'picked_up' ? 'marked shipped' : order.ship && to === 'ordered' ? 'marked ordered, shipping to the customer' : order.ship && to === 'ready' ? 'marked here, ready to ship' : SAID[to];
       return { done: `${order.number}: ${said}.`, undo };
+    } catch (e) {
+      return fail(409, { problem: (e as Error).message });
+    }
+  },
+  tracking: async ({ locals, request }) => {
+    ownerOnly(locals);
+    const form = await request.formData();
+    try {
+      const order = await setTracking(locals.db, String(form.get('number') ?? ''), String(form.get('tracking') ?? ''));
+      return { done: order.tracking ? `${order.number}: tracking number saved.` : `${order.number}: tracking number removed.` };
     } catch (e) {
       return fail(409, { problem: (e as Error).message });
     }

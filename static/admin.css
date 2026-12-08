@@ -165,3 +165,5 @@ html:has(.savebar){scroll-padding-bottom:96px}
 .ding{display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding:12px 14px;margin:0 0 14px;border:1px solid var(--line);border-radius:12px;background:var(--blush)}
 .ding p{margin:0}
 .ding .new{font-weight:600}
+.shipform{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;width:100%}
+.shipform .trackin{flex:1 1 220px;min-width:0;font:inherit;font-size:17px;min-height:44px;border:1.5px solid #d9c2cc;border-radius:10px;padding:6px 10px;background:#fff;color:inherit}

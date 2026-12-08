@@ -2,6 +2,7 @@
   import { money } from '$lib/money';
   import { photoSrc } from '$lib/photos';
   import { fullAddress, leadTime } from '$lib/settings';
+  import { trackingInfo } from '$lib/tracking';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -9,6 +10,7 @@
   const o = $derived(data.order);
   const paid = $derived(o.status !== 'pending_payment' && o.status !== 'cancelled');
   const lead = $derived(leadTime(s));
+  const track = $derived(o.ship ? trackingInfo(o.tracking) : null);
   const statusLabel: Record<string, string> = {
     paid: 'Paid. We’re ordering it for you.',
     ordered: 'Ordered. We’ll let you know when it’s in.',
@@ -65,6 +67,7 @@
             {#if s.catalog.made_to_order}Ordered just for you{lead ? `, ships in about ${lead}` : ''}.{/if} We'll ship it to your door:
           </p>
           <p style="white-space:pre-line">{o.customer_name}{'\n'}{o.ship_address}</p>
+          {#if track}<p><b>Tracking:</b> <a href={track.url} target="_blank" rel="noopener">{track.carrier ? `${track.carrier} ` : ''}{track.number}</a></p>{/if}
           {#if s.fulfillment.shipping_note}<p>{s.fulfillment.shipping_note}</p>{/if}
         </div>
       {:else if paid}

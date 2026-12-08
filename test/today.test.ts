@@ -16,7 +16,7 @@ function order(number: string, status: Order['status'], stamps: Partial<Record<'
   return {
     id: 1, number, access_key: 'k', status, customer_name: `Customer ${number}`, email: 'c@example.com', phone: '870-555-0101', customer_note: '',
     subtotal_cents: 4500 * quantity, total_cents: 4500 * quantity, payment_driver: 'square', is_test: false, created_at: '2026-11-01 10:00:00',
-    paid_at: null, cancel_reason: null, payment_reference: null, provider_order_id: null, provider_pay_url: null, refunded_cents: 0, ship: false, shipping_cents: 0, ship_address: '',
+    paid_at: null, cancel_reason: null, payment_reference: null, provider_order_id: null, provider_pay_url: null, refunded_cents: 0, ship: false, shipping_cents: 0, ship_address: '', tracking: '',
     items: [{ name: 'Blush Crossbody', photo_key: null, unit_price_cents: 4500, quantity, line_total_cents: 4500 * quantity }],
     ...stamps,
   };

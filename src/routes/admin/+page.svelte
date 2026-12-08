@@ -1,5 +1,6 @@
 <script lang="ts">
   import { photoSrc } from '$lib/photos';
+  import { trackingInfo } from '$lib/tracking';
   import { onDestroy, untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
@@ -131,13 +132,23 @@
       {#if o.ship}
         <div class="meta shipto" style="white-space:pre-line"><b>Ship to:</b>{'\n'}{o.customer_name}{'\n'}{o.ship_address}{o.shipping_cents > 0 ? `\nShipping paid: ${money(o.shipping_cents)}` : '\nFree shipping'}</div>
         <button class="sbtn" type="button" onclick={() => copyAddress(o)}>Copy ship-to address</button>
+        {@const track = trackingInfo(o.tracking)}
+        {#if track}<div class="meta"><b>Tracking:</b> <a href={track.url} target="_blank" rel="noopener">{track.carrier ? `${track.carrier} ` : ''}{track.number}</a></div>{/if}
+        {#if o.status === 'picked_up' || track}
+          <form class="shipform" method="post" action="?/tracking" use:enhance={keep}>
+            <input type="hidden" name="number" value={o.number} />
+            <input class="trackin" name="tracking" value={o.tracking} placeholder="Paste tracking number" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tracking number for {o.number}" />
+            <button class="sbtn" type="submit">{track ? 'Save tracking' : 'Add tracking'}</button>
+          </form>
+        {/if}
       {/if}
       {#if o.customer_note}<div class="meta">Note: {o.customer_note}</div>{/if}
       {#if o.cancel_reason}<div class="meta">{o.cancel_reason === 'Cancelled by the store.' ? 'Cancelled by you.' : `Cancelled: ${o.cancel_reason}`}</div>{/if}
       <div class="acts">
         {#each steps(o) as to, i (to)}
-          <form method="post" action="?/move" use:enhance={keep}>
+          <form method="post" action="?/move" use:enhance={keep} class:shipform={o.ship && to === 'picked_up'}>
             <input type="hidden" name="number" value={o.number} /><input type="hidden" name="to" value={to} />
+            {#if o.ship && to === 'picked_up'}<input class="trackin" name="tracking" placeholder="Paste tracking number (optional)" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Tracking number for {o.number}" />{/if}
             <button class="sbtn" class:hot={i === 0} type="submit">{(o.ship && shipButton[to]) || button[to]}</button>
           </form>
         {/each}

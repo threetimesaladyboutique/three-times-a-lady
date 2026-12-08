@@ -5,7 +5,8 @@ import type { Product } from '$lib/server/catalog';
 import { moneyShort } from '$lib/money';
 import { loadSettings } from '$lib/server/settings';
 import { fullAddress } from '$lib/settings';
-import { moveOrder, nextStatuses, ownerOrder, ownerOrders, type Order, type OrderStatus } from '$lib/server/orders';
+import { moveOrder, nextStatuses, ownerOrder, ownerOrders, setTracking, type Order, type OrderStatus } from '$lib/server/orders';
+import { trackingInfo } from '$lib/tracking';
 import { MAX_PHOTOS_PER_CALL, PhotoProblem, pictureFrom } from '$lib/server/owner/images';
 import { clearStorePhoto, setStorePhoto, STORE_PHOTO_SPOTS } from '$lib/server/owner/storePhotos';
 import { addPhotos, changePurse, clearSamples, coverPhoto, createPurse, justAdded, listPurses, movePurse, OwnerProblem, planPlace, purse, purseNames, purseOrder, removePhoto, REPEAT_MINUTES, styles, type PhotoResult } from '$lib/server/owner/purses';
@@ -467,14 +468,20 @@ export function buildServer(ctx: ToolContext): McpServer {
     {
       title: 'Move an order along',
       description:
-        'Change an order\'s status: "ordered" (ordered from the supplier), "ready" (in the store for pickup), or "picked_up" (the customer has it, or for a shipped order, she shipped it).',
+        'Change an order\'s status: "ordered" (ordered from the supplier), "ready" (in the store for pickup), or "picked_up" (the customer has it, or for a shipped order, she shipped it). For a shipped order, pass the tracking number she gives you as tracking; to add or fix tracking on an order already shipped, call this again with status "picked_up" and the tracking number.',
       inputSchema: {
         number: z.string().min(3).max(30),
         status: z.enum(['ordered', 'ready', 'picked_up']),
+        tracking: z.string().max(60).optional().describe('For a shipped order: the tracking number she pasted. Shown to the customer on their order page.'),
       },
       annotations: { destructiveHint: false },
     },
-    ({ number, status: to }) => run(async () => orderCard(await ownerMove(ctx.db, number, to))),
+    ({ number, status: to, tracking }) =>
+      run(async () => {
+        const now = await ownerOrder(ctx.db, number);
+        const order = now && now.status === to && tracking?.trim() ? now : await ownerMove(ctx.db, number, to);
+        return orderCard(tracking?.trim() ? await ownerTracking(ctx.db, order.number, tracking) : order);
+      }),
   );
 
   server.registerTool(
@@ -618,6 +625,14 @@ async function ownerMove(db: D1Database, number: string, to: OrderStatus, reason
   }
 }
 
+async function ownerTracking(db: D1Database, number: string, tracking: string): Promise<Order> {
+  try {
+    return await setTracking(db, number, tracking);
+  } catch (e) {
+    throw new OwnerProblem((e as Error).message);
+  }
+}
+
 function card(ctx: ToolContext, p: Product, full: boolean) {
   return {
     id: p.id,
@@ -646,6 +661,7 @@ function orderCard(o: Order) {
     delivery: o.ship ? 'ship' : 'pickup',
     ship_address: o.ship ? o.ship_address : null,
     shipping: o.ship ? moneyShort(o.shipping_cents) : null,
+    tracking: o.ship ? trackingInfo(o.tracking) : null,
     total: moneyShort(o.total_cents),
     placed: o.created_at,
     paid: o.paid_at,
