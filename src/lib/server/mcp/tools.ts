@@ -9,8 +9,9 @@ import { moveOrder, nextStatuses, ownerOrder, ownerOrders, setTracking, type Ord
 import { trackingInfo } from '$lib/tracking';
 import { MAX_PHOTOS_PER_CALL, PhotoProblem, pictureFrom } from '$lib/server/owner/images';
 import { clearStorePhoto, setStorePhoto, STORE_PHOTO_SPOTS } from '$lib/server/owner/storePhotos';
-import { addPhotos, changePurse, clearSamples, coverPhoto, createPurse, justAdded, listPurses, movePurse, OwnerProblem, planPlace, purse, purseNames, purseOrder, removePhoto, REPEAT_MINUTES, styles, type PhotoResult } from '$lib/server/owner/purses';
+import { addPhotos, changePurse, clearSamples, coverPhoto, createPurse, justAdded, listPurses, movePurse, OwnerProblem, planPlace, purse, purseNames, purseOrder, removePhoto, REPEAT_MINUTES, styleId, styles, type PhotoResult } from '$lib/server/owner/purses';
 import { changeSettings, describeEditable, EDITABLE_SECTIONS } from '$lib/server/owner/settings';
+import { addStyle, removeStyle, renameStyle } from '$lib/server/owner/styles';
 import { applySetup, BRAND_IMAGES } from '$lib/server/owner/setup';
 import { addedPurse, beforeChange, recentChanges, recordChange, undoChange, type Targets } from '$lib/server/owner/history';
 import { makeUploadLink, UPLOAD_LINK_HOURS } from '$lib/server/owner/uploads';
@@ -40,6 +41,7 @@ export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'Change a price, name or description / put it on sale', do: 'list_purses search:"<words>" to find it, then update_purse (sale_price; null ends the sale)' },
   { she_says: 'This one sold / take it down / put it back up', do: 'update_purse sold:true, or status "hidden" / "live"' },
   { she_says: 'Put this purse first / move the pink one after the black tote', do: 'move_purse with purse_ids and to:"first", "last", "after" or "before" (other_purse_id for after/before; find ids with list_purses)' },
+  { she_says: 'Add a new purse style / rename a style / remove a style', do: 'add_style name, rename_style style and new_name, or remove_style style (its purses stay on the site with no style)' },
   { she_says: 'Add more photos / use this as the main photo', do: 'add_photos (as_cover:true for the main photo), or set_cover_photo' },
   { she_says: 'Use this picture of me on the site', do: 'set_store_photo spot:"about"' },
   { she_says: 'Change the big photo at the top of the site', do: 'set_store_photo spot:"home"' },
@@ -494,6 +496,51 @@ export function buildServer(ctx: ToolContext): McpServer {
       annotations: { destructiveHint: true },
     },
     ({ number, reason }) => run(async () => orderCard(await ownerMove(ctx.db, number, 'cancelled', reason))),
+  );
+
+  server.registerTool(
+    'add_style',
+    {
+      title: 'Add a purse style',
+      description: 'Add a new purse style (a group shoppers can tap on the site, like Wallets). It shows on the site once a live purse uses it. Returns every style.',
+      inputSchema: { name: z.string().min(2).max(40) },
+      annotations: { destructiveHint: false },
+    },
+    ({ name }) =>
+      run(async () => {
+        const added = await addStyle(ctx.db, name);
+        return { added: added.name, styles: (await styles(ctx.db)).map((st) => st.name) };
+      }),
+  );
+
+  server.registerTool(
+    'rename_style',
+    {
+      title: 'Rename a purse style',
+      description: 'Rename one of the purse styles from store_summary. The purses in it keep the style under its new name.',
+      inputSchema: { style: z.string().min(2).max(60).describe('The style as it is named now.'), new_name: z.string().min(2).max(40) },
+      annotations: { destructiveHint: false },
+    },
+    ({ style, new_name }) =>
+      run(async () => {
+        const { style: now, was } = await renameStyle(ctx.db, (await styleId(ctx.db, style))!, new_name);
+        return { renamed: was, to: now.name, styles: (await styles(ctx.db)).map((st) => st.name) };
+      }),
+  );
+
+  server.registerTool(
+    'remove_style',
+    {
+      title: 'Remove a purse style',
+      description: 'Remove one of the purse styles. Its purses stay on the site with no style. Only do this when the owner asks, and confirm the style name with her first.',
+      inputSchema: { style: z.string().min(2).max(60) },
+      annotations: { destructiveHint: true },
+    },
+    ({ style }) =>
+      run(async () => {
+        const gone = await removeStyle(ctx.db, (await styleId(ctx.db, style))!);
+        return { removed: gone.removed, purses_now_without_a_style: gone.purses, styles: (await styles(ctx.db)).map((st) => st.name) };
+      }),
   );
 
   server.registerTool(

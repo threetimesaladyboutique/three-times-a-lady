@@ -10,5 +10,7 @@
 <p class="backrow"><a class="sbtn" href="/admin/purses">← All purses</a></p>
 <h1>Add a purse</h1>
 <p class="help">Snap a photo, type a name and a price, and tap Add. You can change anything later.</p>
-<PurseForm values={form?.fields ?? blank} styles={data.styles} submit="Add the purse" isNew={true} />
+<section class="apanel newpurse">
+  <PurseForm values={form?.fields ?? blank} styles={data.styles} submit="Add the purse" isNew={true} />
+</section>
 <Toast result={form} back="/admin/purses" />

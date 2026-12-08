@@ -17,7 +17,7 @@
 {#if data.changes.length === 0}
   <p class="help">No changes yet.</p>
 {:else}
-  <ul class="rows">
+  <ul class="rows changes">
     {#each data.changes as c (c.id)}
       <li>
         <div class="grow">

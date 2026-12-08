@@ -41,7 +41,9 @@
   <p class="help">{p.status === 'draft' ? 'This is a draft. It isn’t on the site yet.' : 'This purse is hidden. It isn’t on the site.'}</p>
 {/if}
 
-<h2>Photos</h2>
+<div class="editgrid">
+<section class="apanel photos-card" aria-labelledby="photos-head">
+<h2 id="photos-head">Photos</h2>
 {#if p.photos.length === 0}
   <p class="help">No photos yet. Add one below.</p>
 {:else}
@@ -91,10 +93,14 @@
     <PhotoPicker label="Add photos" hint={sending ? '(adding…)' : '(they go on the site as soon as you pick them)'} max={MAX_PHOTOS} sendOnPick={true} />
   {/key}
 </form>
+</section>
 
-<h2>Details</h2>
+<section class="apanel details-card" aria-labelledby="details-head">
+<h2 id="details-head">Details</h2>
 {#key [p.name, p.price_cents, p.sale_price_cents, p.description, p.category_slug, p.status, p.sold_out].join('|')}
   <PurseForm {values} styles={data.styles} submit="Save changes" isNew={false} />
 {/key}
+</section>
+</div>
 
 <Toast result={form ?? added} back="/admin/purses/{p.id}" />

@@ -42,10 +42,12 @@
   <a class="sbtn" href="/admin/changes">Recent changes</a>
 </div>
 <p class="help">Each part saves on its own and shows on your site right away. Every save can be undone.</p>
+<div class="storegrid">
 <nav class="jump" aria-label="Jump to">
   {#each sections as [id, name] (id)}<a href="#{id}">{name}</a>{/each}
 </nav>
 <Toast result={form} back="/admin/store" />
+<div class="storecards">
 
 {#snippet kitForm()}
   <form method="post" action="?/kit" enctype="multipart/form-data" class="stack" use:enhance={keep}>
@@ -59,7 +61,7 @@
 {/snippet}
 
 {#if data.newStore}
-  <section class="kit-first" aria-labelledby="kit">
+  <section class="apanel kit-first" aria-labelledby="kit">
     <h2 id="kit">Set up from a kit</h2>
     <p class="help">Got a setup kit from HoggBuilt? It fills in your name, address, hours, words, colors and logos in one step.</p>
     {@render kitForm()}
@@ -81,6 +83,7 @@
   </div>
 {/snippet}
 
+<section class="apanel" aria-labelledby="story">
 <h2 id="story">Your story</h2>
 {@render photoSpot('about', 'Your photo', '(shows next to your story)', data.aboutPhoto)}
 <form method="post" action="?/about" class="stack" use:enhance={keep}>
@@ -95,6 +98,9 @@
   <button class="btn btn-hot" type="submit">Save your story</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="home">
 <h2 id="home">Top of the home page</h2>
 {@render photoSpot('home', 'Top photo', '(the big photo at the top of the home page)', data.homePhoto)}
 <form method="post" action="?/home" class="stack" use:enhance={keep}>
@@ -104,6 +110,9 @@
   <button class="btn btn-hot" type="submit">Save home page words</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="contact">
 <h2 id="contact">Phone and address</h2>
 <form method="post" action="?/contact" class="stack" use:enhance={keep}>
   <div class="field"><label for="phone">Store phone</label><input id="phone" name="phone" type="tel" autocomplete="tel" value={contact.phone} maxlength="40" /></div>
@@ -123,6 +132,9 @@
   <button class="btn btn-hot" type="submit">Save phone and address</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="hours">
 <h2 id="hours">Hours</h2>
 <form method="post" action="?/hours" class="stack" use:enhance={keep}>
   {#key JSON.stringify(hours)}
@@ -131,6 +143,9 @@
   <button class="btn btn-hot" type="submit">Save hours</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="closed">
 <h2 id="closed">Closed days</h2>
 <p class="help">These show on your site as “Coming up: Closed …” for the next 60 days.</p>
 <form method="post" action="?/closures" class="stack" use:enhance={keep}>
@@ -140,6 +155,9 @@
   <button class="btn btn-hot" type="submit">Save closed days</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="pickup">
 <h2 id="pickup">Pickup, shipping and returns</h2>
 <form method="post" action="?/pickup" class="stack" use:enhance={keep}>
   <label class="check"><input type="checkbox" name="made_to_order" checked={pickup.made_to_order} /> Purses are ordered for each customer</label>
@@ -156,6 +174,9 @@
   <button class="btn btn-hot" type="submit">Save pickup, shipping and returns</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="banner">
 <h2 id="banner">Banner</h2>
 <p class="help">A strip across the top of your site for a sale or an announcement.</p>
 <form method="post" action="?/banner" class="stack" use:enhance={keep}>
@@ -169,6 +190,9 @@
   <button class="btn btn-hot" type="submit">Save banner</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="colors">
 <h2 id="colors">Colors</h2>
 <p class="help">These change the colors and the script font across your whole site. This store manager keeps its own colors, so it always stays readable.</p>
 <form method="post" action="?/theme" class="stack" use:enhance={keep}>
@@ -188,6 +212,9 @@
 </form>
 <form method="post" action="?/starterColors" use:enhance={keep}><button class="sbtn" type="submit">Go back to the starter colors</button></form>
 
+</section>
+
+<section class="apanel" aria-labelledby="emails">
 <h2 id="emails">Order emails</h2>
 <p class="help">Each paid order is emailed to these addresses, and so is a short to-do list each morning. The from address must be on your own domain, with Email Routing turned on for it in Cloudflare.</p>
 <form method="post" action="?/emails" class="stack" use:enhance={keep}>
@@ -197,9 +224,14 @@
 </form>
 <p class="help">Sends a sample order email, marked TEST, to those addresses, so you can check they arrive.</p>
 <form method="post" action="?/testEmail" use:enhance={keep}><button class="sbtn" type="submit">Send a test order email</button></form>
+</section>
 
 {#if !data.newStore}
+  <section class="apanel" aria-labelledby="kit">
   <h2 id="kit">Set up from a kit</h2>
   <p class="help">Loads a HoggBuilt setup kit again. It changes the parts the kit fills in, and you can undo it under Recent changes.</p>
   {@render kitForm()}
+  </section>
 {/if}
+</div>
+</div>
