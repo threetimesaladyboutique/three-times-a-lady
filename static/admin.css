@@ -236,7 +236,7 @@ html:has(.savebar){scroll-padding-bottom:96px}
   .adm-side{order:2;margin-top:auto;flex-direction:column;align-items:flex-start;gap:0;padding:12px 12px 0;border-top:1px solid rgba(255,255,255,.14)}
   .adm-main{max-width:1140px;width:100%;margin:0 auto;padding:34px 40px 80px}
   .adm-main h1{font-size:30px;margin:0 0 16px}
-  .adm-toast,.bulkbar{left:calc(50% + 116px)}
+  .adm:has(.adm-top) .adm-toast,.adm:has(.adm-top) .bulkbar{left:calc(50% + 116px)}
   .headrow{margin-bottom:16px}
   .headrow h1{margin:0}
   .rows.purses{border:1px solid var(--line);border-radius:14px;background:#fff}
