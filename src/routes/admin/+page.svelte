@@ -141,7 +141,7 @@
         <div class="olabel">Customer</div>
         <div class="oname">{o.customer_name}</div>
         <div class="olinks">
-          <a class="olink" href="tel:{o.phone.replace(/[^\d+]/g, '')}" aria-label="Call {o.customer_name}">{prettyPhone(o.phone)}</a>
+          <a class="olink" href="tel:{o.phone.replace(/[^\d+]/g, '')}">{prettyPhone(o.phone)}</a>
           <a class="olink" href="mailto:{o.email}">{o.email}</a>
         </div>
         {#if o.customer_note}<div class="onote"><b>Note:</b> {o.customer_note}</div>{/if}
