@@ -479,6 +479,7 @@ export function buildServer(ctx: ToolContext): McpServer {
     ({ number, status: to, tracking }) =>
       run(async () => {
         const now = await ownerOrder(ctx.db, number);
+        if (now && !now.ship && tracking?.trim()) throw new OwnerProblem(`Order ${now.number} is not a shipped order, so it has no tracking number.`);
         const order = now && now.status === to && tracking?.trim() ? now : await ownerMove(ctx.db, number, to);
         return orderCard(tracking?.trim() ? await ownerTracking(ctx.db, order.number, tracking) : order);
       }),

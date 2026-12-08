@@ -10,7 +10,7 @@
   const o = $derived(data.order);
   const paid = $derived(o.status !== 'pending_payment' && o.status !== 'cancelled');
   const lead = $derived(leadTime(s));
-  const track = $derived(o.ship ? trackingInfo(o.tracking) : null);
+  const track = $derived(o.ship && o.status === 'picked_up' ? trackingInfo(o.tracking) : null);
   const statusLabel: Record<string, string> = {
     paid: 'Paid. We’re ordering it for you.',
     ordered: 'Ordered. We’ll let you know when it’s in.',

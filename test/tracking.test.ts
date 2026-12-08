@@ -62,5 +62,6 @@ describe('tracking numbers', () => {
     expect((await ownerOrder(db, number))!.tracking).toBe('123456789012');
     const pickup = await paidOrder(false, 'sq-track-4');
     expect((await tool('update_order', { number: pickup, status: 'ordered', tracking: '1Z999AA10123456784' })).error).toMatch(/not a shipped order/);
+    expect((await ownerOrder(db, pickup))!.status).toBe('paid');
   });
 });
