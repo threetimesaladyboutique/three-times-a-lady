@@ -3,7 +3,7 @@
   import Visit from '$lib/components/Visit.svelte';
   import { moneyShort } from '$lib/money';
   import { photoSrc } from '$lib/photos';
-  import { activeBanner, leadTime, motif } from '$lib/settings';
+  import { activeBanner, leadTime, motif, pickupOffered, shippingOffered } from '$lib/settings';
   import { effectivePriceOf } from '$lib/price';
   import { sealTextFit } from '$lib/seal';
   import type { PageData } from './$types';
@@ -158,8 +158,16 @@
       <div class="step"><b class="gold">1</b><h3>Pick your purse</h3><p>Browse the collection and add your favorites to your bag.</p></div>
       <div class="step"><b class="gold">2</b><h3>Check out online</h3><p>Pay from your phone. You get a confirmation by email.</p></div>
       <div class="step">
-        <b class="gold">3</b><h3>Pick it up</h3>
-        <p>{#if s.catalog.made_to_order}Ordered just for you{lead ? `, ready in about ${lead}` : ''}. {/if}We'll email you when it's ready. Come by during open hours.</p>
+        {#if shippingOffered(s) && !pickupOffered(s)}
+          <b class="gold">3</b><h3>Shipped to your door</h3>
+          <p>{#if s.catalog.made_to_order}Ordered just for you{lead ? `, it arrives in about ${lead}` : ''}. {/if}We ship it straight to your door.</p>
+        {:else if shippingOffered(s)}
+          <b class="gold">3</b><h3>Shipped or picked up</h3>
+          <p>{#if s.catalog.made_to_order}Ordered just for you{lead ? `, in about ${lead}` : ''}. {/if}We ship it straight to your door, or you can pick it up at the shop during open hours.</p>
+        {:else}
+          <b class="gold">3</b><h3>Pick it up</h3>
+          <p>{#if s.catalog.made_to_order}Ordered just for you{lead ? `, ready in about ${lead}` : ''}. {/if}We'll let you know when it's ready. Come by during open hours.</p>
+        {/if}
       </div>
     </div>
   </div>

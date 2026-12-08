@@ -11,7 +11,7 @@
   const lead = $derived(leadTime(s));
   const statusLabel: Record<string, string> = {
     paid: 'Paid. We’re ordering it for you.',
-    ordered: 'Ordered. We’ll email you when it’s in.',
+    ordered: 'Ordered. We’ll let you know when it’s in.',
     ready: 'Ready for pickup',
     picked_up: 'Picked up',
   };
@@ -34,7 +34,7 @@
       {#if paid}
         <div class="check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check" /></svg></div>
         <h2>Thank <span class="script pk">you!</span></h2>
-        <p>Your order <b>{o.number}</b> is in. We'll email you at {o.email}.</p>
+        <p>Your order <b>{o.number}</b> is in. Thank you!</p>
         {#if o.is_test}<p class="notice">This was a <b>test</b> order. No money was taken.</p>{/if}
         <p><b>Status:</b> {(o.ship ? shipLabel : statusLabel)[o.status]}</p>
         {#if o.refunded_cents > 0}<p class="notice">Refunded: <b>{money(o.refunded_cents)}</b></p>{/if}
@@ -71,7 +71,7 @@
         <div style="text-align:left;margin-top:16px">
           <p>
             <b>What's next:</b>
-            {#if s.catalog.made_to_order}Ordered just for you{lead ? `, ready in about ${lead}` : ''}.{/if} We'll email you when it's ready. Then come by {fullAddress(s)}{#if s.store.address_note}{` (${s.store.address_note})`}{/if}.
+            {#if s.catalog.made_to_order}Ordered just for you{lead ? `, ready in about ${lead}` : ''}.{/if} We'll let you know when it's ready. Then come by {fullAddress(s)}{#if s.store.address_note}{` (${s.store.address_note})`}{/if}.
           </p>
           {#if s.fulfillment.pickup_instructions}<p>{s.fulfillment.pickup_instructions}</p>{/if}
         </div>

@@ -30,13 +30,13 @@
     {#if s.catalog.made_to_order}
       <div class="panel policy">
         <h3>When your order is ready</h3>
-        <p>Each purse is ordered just for you.{lead ? ` It is ready in about ${lead}.` : ''} We email you as soon as it is in.</p>
+        <p>Each purse is ordered just for you.{lead ? ` It is ready in about ${lead}.` : ''} We let you know as soon as it is in.</p>
       </div>
     {/if}
     <div class="panel policy">
       <h3>Getting your order</h3>
       {#if pickupOffered(s)}
-        <p><b>Store pickup, free.</b> Pick it up at {fullAddress(s)}. We email you when it is ready.{s.fulfillment.pickup_instructions ? ` ${s.fulfillment.pickup_instructions}` : ''}</p>
+        <p><b>Store pickup, free.</b> Pick it up at {fullAddress(s)}. We let you know when it is ready.{s.fulfillment.pickup_instructions ? ` ${s.fulfillment.pickup_instructions}` : ''}</p>
       {/if}
       {#if shippingOffered(s)}
         <p>

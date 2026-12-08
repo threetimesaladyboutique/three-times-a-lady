@@ -73,7 +73,7 @@
           {#if s.catalog.made_to_order}
             <p class="leadbox">
               <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock" /></svg><span
-                ><b>Ordered just for you</b>{lead ? `Ready in about ${lead}. ` : ''}We'll email you when it's in.</span
+                ><b>Ordered just for you</b>{lead ? `Ready in about ${lead}. ` : ''}We'll let you know when it's in.</span
               >
             </p>
           {/if}

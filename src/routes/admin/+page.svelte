@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { photoSrc } from '$lib/photos';
   import { onDestroy, untrack } from 'svelte';
   import { enhance } from '$app/forms';
   import { invalidateAll } from '$app/navigation';
@@ -116,7 +117,9 @@
 {#if data.mailOff}<p class="help" role="note">Order emails aren’t turned on yet. Your orders still show here.</p>{/if}
 
 {#snippet row(o: (typeof data.orders)[number])}
+  {@const pic = o.items.find((item) => item.photo_key)?.photo_key}
   <li>
+    {#if pic}<img class="thumb" src={photoSrc(pic, 'thumb', false)} alt="" loading="lazy" />{:else}<span class="thumb nophoto">No photo</span>{/if}
     <div class="grow">
       <div class="namerow">
         <span class="title">{o.number}</span><span class="pill {o.status}">{(o.ship && shipLabel[o.status]) || label[o.status]}</span>{#if o.ship}<span class="pill">Ship</span>{/if}{#if o.is_test}<span class="pill">Test</span>{/if}{#if o.refunded_cents > 0}<span class="pill">Refunded {money(o.refunded_cents)}</span>{/if}
