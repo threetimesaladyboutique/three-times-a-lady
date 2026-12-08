@@ -109,7 +109,7 @@
         const { item, from, oldIndex, newIndex } = evt;
         if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
         from.removeChild(item);
-        from.insertBefore(item, from.children[oldIndex] ?? null);
+        from.insertBefore(item, from.children[oldIndex] ?? from.children[oldIndex - 1]?.nextSibling ?? null);
         place(oldIndex, newIndex);
       },
     });
@@ -118,12 +118,13 @@
 
   const saved = () => {
     saving = true;
+    const sent = $state.snapshot(draft) as PageDraft;
     return async ({ result, update }: Parameters<ReturnType<typeof keep>>[0]) => {
       try {
         await settle(result, update);
         if (result.type === 'success') {
+          draft = carryEdits($state.snapshot(draft) as PageDraft, sent, data.saved);
           base = data.saved;
-          draft = copy(data.saved);
         }
       } finally {
         saving = false;

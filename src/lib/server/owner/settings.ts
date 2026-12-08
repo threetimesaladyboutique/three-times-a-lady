@@ -1,6 +1,6 @@
 import { loadSettings, saveSection } from '$lib/server/settings';
 import { SCRIPT_FONTS, type Settings, type SettingsSection } from '$lib/settings';
-import { LAYOUT_HIDEABLE, PAGE_PARTS, TOP_PART } from '$lib/pageLayout';
+import { hiddenParts, LAYOUT_HIDEABLE, PAGE_PARTS, pageOrder, TOP_PART } from '$lib/pageLayout';
 import { contrast } from './contrast';
 import { OwnerProblem } from './purses';
 
@@ -37,6 +37,7 @@ export function nextSection(current: Settings, section: EditableSection, changes
   if (section === 'hours') return cleanHours(changes);
   if (section === 'closures') return cleanClosures(changes);
   if (section === 'theme') return cleanTheme(current.theme, changes);
+  if (section === 'layout') return mergeObject(section, { ...current.layout, order: pageOrder(current), hidden: hiddenParts(current) }, changes);
   return mergeObject(section, current[section] as Record<string, unknown>, changes);
 }
 

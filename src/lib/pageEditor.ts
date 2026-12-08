@@ -1,4 +1,4 @@
-import { PAGE_PARTS, type PagePart } from './pageLayout';
+import { hiddenParts, PAGE_PARTS, pageOrder, type PagePart } from './pageLayout';
 import type { PageDraft } from './pagePreview';
 import type { Settings } from './settings';
 
@@ -126,7 +126,7 @@ const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 export const ALL_FIELDS: readonly Field[] = PAGE_PARTS.flatMap((part) => PART_EDITORS[part].fields);
 
 export function draftOf(s: Settings): PageDraft {
-  const draft: PageDraft = { layout: { order: [...s.layout.order], hidden: [...s.layout.hidden] }, home: {}, about: { enabled: s.about.enabled } };
+  const draft: PageDraft = { layout: { order: pageOrder(s), hidden: hiddenParts(s) }, home: {}, about: { enabled: s.about.enabled } };
   for (const f of ALL_FIELDS) draft[f.at][f.key] = copy((s[f.at] as Record<string, unknown>)[f.key]);
   return draft;
 }

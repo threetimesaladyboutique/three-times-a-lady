@@ -6,7 +6,7 @@ export async function loadSettings(db: D1Database): Promise<Settings> {
   const merged: Record<string, unknown> = {};
   for (const [key, fallback] of Object.entries(DEFAULT_SETTINGS)) {
     const value = stored.get(key);
-    merged[key] = isPlainObject(fallback) && isPlainObject(value) ? { ...fallback, ...value } : (value ?? fallback);
+    merged[key] = isPlainObject(fallback) ? (isPlainObject(value) ? { ...fallback, ...value } : fallback) : (value ?? fallback);
   }
   return merged as Settings;
 }

@@ -85,6 +85,19 @@ describe('a store that never opens the page editor', () => {
     expect(s.layout.shop_title).toBe('Shop');
   });
 
+  it('can still be opened and repaired in the editor after a damaged layout', async () => {
+    for (const damaged of ['{"order":null,"hidden":"trust"}', '"oops"', '[1]', '{"order":["hero","shop"]}']) {
+      await db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('layout', ?)").bind(damaged).run();
+      const s = await loadSettings(db);
+      expect(s.layout.visit_title).toBe('Come see us');
+      expect(draftOf(s).layout.order).toHaveLength(PAGE_PARTS.length);
+      expect((await savePage(db, { layout: { how_title: 'Ordering is' } })).change_id).toBeGreaterThan(0);
+      const fixed = await loadSettings(db);
+      expect(fixed.layout.order).toEqual(pageOrder(s));
+      expect(fixed.layout.how_title).toBe('Ordering is');
+    }
+  });
+
   it('follows her story switch from Store info', async () => {
     await changeSettings(db, 'about', { enabled: false });
     expect(partShown(await loadSettings(db), 'about')).toBe(false);
@@ -148,6 +161,16 @@ describe('saving from the page editor', () => {
     expect(await history()).toBe(count);
   });
 
+  it('holds each row to the length the form shows, but lets her edit a longer list Muse made', async () => {
+    const res = await send(pageActions.save, [['changes', JSON.stringify({ home: { trust: [{ icon: 'bag', title: 'x'.repeat(61), text: 'ok' }] } })]]);
+    expect(res.data!.problem).toBe('Bold words in Promises is too long. Keep it under 60 letters.');
+    await changeSettings(db, 'home', { ticks: ['One', 'Two', 'Three', 'Four', 'Five', 'Six'], hero_text: 'y'.repeat(900) });
+    const saved = await savePage(db, { home: { ticks: ['One', 'Two', 'Three', 'Four', 'Five', 'Six!'], hero_text: 'y'.repeat(899) } });
+    expect(saved.change_id).toBeGreaterThan(0);
+    await expect(savePage(db, { home: { ticks: ['1', '2', '3', '4', '5', '6', '7'] } })).rejects.toThrow('up to 4');
+    expect((await loadSettings(db)).home.ticks[5]).toBe('Six!');
+  });
+
   it('is for the signed-in owner only', async () => {
     const guest = { db, owner: false } as unknown as App.Locals;
     for (const act of [pageActions.save, pageActions.photo, pageActions.clearPhoto, pageActions.undo]) {
@@ -200,7 +223,7 @@ describe('Muse arranging the home page', () => {
     const moved = await tool('arrange_home_page', { order: ['about', 'shop'], hide: ['how', 'about'] });
     expect(moved.error).toBeUndefined();
     expect(moved.home_page.map((p: { section: string }) => p.section)).toEqual(['hero', 'about', 'shop', 'trust', 'how', 'more', 'visit']);
-    expect(moved.home_page.filter((p: { showing: boolean }) => !p.showing).map((p: { section: string }) => p.section)).toEqual(['about', 'how']);
+    expect(moved.home_page.filter((p: { showing: boolean; note?: string }) => !p.showing && !p.note).map((p: { section: string }) => p.section)).toEqual(['about', 'how']);
     expect((await loadSettings(db)).about.enabled).toBe(false);
 
     const back = await tool('arrange_home_page', { show: ['about'] });
@@ -216,6 +239,9 @@ describe('Muse arranging the home page', () => {
     const count = await history();
     const now = await tool('arrange_home_page');
     expect(now.home_page[0]).toEqual({ section: 'hero', name: 'Top of the page', showing: true, can_hide: false, can_move: false });
+    expect((await tool('arrange_home_page', { show: ['how'], order: ['trust', 'shop'] })).change_id).toBeUndefined();
+    expect(await db.prepare("SELECT 1 FROM settings WHERE key = 'layout'").first()).toBeNull();
+    expect(now.home_page.find((p: { section: string }) => p.section === 'more')).toMatchObject({ showing: false, note: expect.stringContaining('list is empty') });
     expect((await tool('arrange_home_page', { hide: ['shop'] })).error).toContain("can't be hidden");
     expect((await tool('arrange_home_page', { order: ['footer'] })).error).toContain('not home page sections');
     expect((await tool('arrange_home_page', { hide: ['how'], show: ['how'] })).error).toContain('both hide and show');
