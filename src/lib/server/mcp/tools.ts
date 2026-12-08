@@ -12,6 +12,8 @@ import { clearStorePhoto, setStorePhoto, STORE_PHOTO_SPOTS } from '$lib/server/o
 import { addPhotos, changePurse, clearSamples, coverPhoto, createPurse, justAdded, listPurses, movePurse, OwnerProblem, planPlace, purse, purseNames, purseOrder, removePhoto, REPEAT_MINUTES, styleId, styles, type PhotoResult } from '$lib/server/owner/purses';
 import { changeSettings, describeEditable, EDITABLE_SECTIONS } from '$lib/server/owner/settings';
 import { addStyle, removeStyle, renameStyle } from '$lib/server/owner/styles';
+import { arrangePage, describePage } from '$lib/server/owner/pageLayout';
+import { PAGE_PARTS } from '$lib/pageLayout';
 import { applySetup, BRAND_IMAGES } from '$lib/server/owner/setup';
 import { addedPurse, beforeChange, recentChanges, recordChange, undoChange, type Targets } from '$lib/server/owner/history';
 import { makeUploadLink, UPLOAD_LINK_HOURS } from '$lib/server/owner/uploads';
@@ -50,6 +52,8 @@ export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'Announce a sale or event', do: 'update_store_settings section:"banner" changes:{enabled:true, headline:"…", text:"…", starts_on:"2026-12-01", ends_on:"2026-12-24"}' },
   { she_says: 'Change my story / the About section', do: 'update_store_settings section:"about" changes:{story:"<her words>"} (only words she gave you)' },
   { she_says: 'Change the words at the top of the home page', do: 'update_store_settings section:"home" changes:{hero_title, hero_script, hero_text}' },
+  { she_says: 'Move my story above the purses / hide the How it works part / show it again', do: 'arrange_home_page order:["about","shop"] (list the sections in the order she wants; the rest keep their order), hide:["how"], show:["how"]' },
+  { she_says: 'Change a heading or button further down the home page', do: 'update_store_settings section:"layout" changes:{shop_title, shop_script, how_title, step1_text, shop_button, …} (names from what_can_i_change; leave order and hidden to arrange_home_page)' },
   { she_says: 'New phone number, address or Facebook link', do: 'update_store_settings section:"store"' },
   { she_says: 'Turn on shipping for $9.95 / free shipping over $150 / turn off shipping', do: 'update_store_settings section:"fulfillment" {shipping_on:true, shipping_price:9.95} or {free_shipping_over:150} or {shipping_on:false}; store pickup on/off is {pickup_on:true/false} (pickup and shipping cannot both be off) (dollars; a price is needed before shipping can be on; one flat price per order)' },
   { she_says: 'Pickup instructions / return policy', do: 'update_store_settings section:"fulfillment" {pickup_instructions} or section:"policies" {returns}' },
@@ -76,7 +80,7 @@ Adding a purse: from her photos, suggest a short name and a warm two-paragraph d
 Prices are in US dollars. "sold" marks a one-of-a-kind purse as sold; "hidden" takes it off the site. Sample purses are placeholders; offer to remove them with remove_sample_purses once she has her own.
 Orders: move an order to "ordered" when she orders it from her supplier, "ready" when it arrives, and "picked_up" when the customer has it. For an order marked ship (it has a ship_address), she orders it from her supplier shipped straight to that address: give her the address, move it to "ordered" when she orders it, then "picked_up" when it has shipped (skip "ready"). Never mention suppliers to shoppers. Only cancel an order when she asks to.
 Undo: every change to purses, photos and store settings is saved in a history. When she says "undo that", "put it back" or "I liked it better before", call undo_change: with no id it undoes her most recent change, and you can undo again to step further back. To undo something older, call recent_changes and pass its change_id. Undoing an undo puts the change back. If undo_change says something was changed again since, tell her in plain words and undo the later change first. Order changes and emails to customers can't be undone. Changes to the website's code are not in this history; whoever set up her store rolls those back.
-After a change, give her the website link so she can see it. If something she wants isn't in this list (a new kind of page or a different layout), tell her it's not something you can change yet and that whoever set up her store can add it.`;
+After a change, give her the website link so she can see it. If something she wants isn't in this list (a new kind of page or a new kind of section), tell her it's not something you can change yet and that whoever set up her store can add it.`;
 
 export function buildServer(ctx: ToolContext): McpServer {
   const server = new McpServer({ name: 'boutique-store', version: '1.0.0' }, { instructions: SERVER_INSTRUCTIONS });
@@ -143,7 +147,7 @@ export function buildServer(ctx: ToolContext): McpServer {
         undo: 'Changes to purses, photos and settings can be undone: undo_change puts back her last change, recent_changes lists older ones with their change_id.',
         changes: CHANGE_GUIDE,
         settings_now: describeEditable(await loadSettings(ctx.db)),
-        not_possible_yet: 'New kinds of pages and layout. Tell her whoever set up her store can add these.',
+        not_possible_yet: 'New kinds of pages and new kinds of home page sections. Tell her whoever set up her store can add these.',
       })),
   );
 
@@ -547,7 +551,7 @@ export function buildServer(ctx: ToolContext): McpServer {
     'get_store_settings',
     {
       title: 'Store settings',
-      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links; home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy; catalog is lead time and showing sold purses.`,
+      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links; home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy; catalog is lead time and showing sold purses; layout is the headings and button words for the rest of the home page (its order and hidden lists are changed with arrange_home_page).`,
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -568,6 +572,26 @@ export function buildServer(ctx: ToolContext): McpServer {
     },
     ({ section, changes }) =>
       run(() => tracked('update_store_settings', { settings: [section] }, () => changeSettings(ctx.db, section, changes), () => `Changed the store's ${section} settings`)),
+  );
+
+  server.registerTool(
+    'arrange_home_page',
+    {
+      title: 'Arrange the home page',
+      description:
+        `Move the sections of the home page up or down, or hide and show them. Sections: ${PAGE_PARTS.join(', ')} (hero is the top of the page and always stays first; trust is the strip of promises; shop is the purses; how is How it works; about is her story; more is what else the shop carries; visit is address and hours). order: list sections in the order she wants; any left out keep their current order after them. hide and show: trust, how, about and more can be hidden; hero, shop and visit always show. With no arguments it only reports the page as it is now. Examples: {order:["about","shop"]} puts her story above the purses; {hide:["how"]}; {show:["how"]}. It is live as soon as this returns, and undo_change puts it back.`,
+      inputSchema: {
+        order: z.array(z.string()).max(PAGE_PARTS.length).optional(),
+        hide: z.array(z.string()).max(PAGE_PARTS.length).optional(),
+        show: z.array(z.string()).max(PAGE_PARTS.length).optional(),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    ({ order, hide, show }) =>
+      run(async () => {
+        if (order === undefined && !hide?.length && !show?.length) return { home_page: describePage(await loadSettings(ctx.db)), website: ctx.origin };
+        return tracked('arrange_home_page', { settings: ['layout', 'about'] }, async () => ({ home_page: await arrangePage(ctx.db, { order, hide, show }), website: ctx.origin }), () => 'Arranged the home page');
+      }),
   );
 
   server.registerTool(

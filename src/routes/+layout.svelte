@@ -4,6 +4,7 @@
   import Lockup from '$lib/components/Lockup.svelte';
   import '$lib/fonts.css';
   import { fullAddress, headerLockup, motif, telHref, themeCss } from '$lib/settings';
+  import { partShown } from '$lib/pageLayout';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
@@ -43,7 +44,7 @@
     {/if}
     <nav aria-label="Main">
       <a href="/#shop">Shop purses</a>
-      {#if s.about.enabled}<a href="/#about">About</a>{:else}<a href="/#how">How it works</a>{/if}
+      {#if s.about.enabled}<a href="/#about">About</a>{:else if partShown(s, 'how')}<a href="/#how">How it works</a>{/if}
       <a href="/#visit">Visit us</a>
       <a class="bagbtn" href="/bag" aria-label={`Your bag, ${data.bagCount} ${data.bagCount === 1 ? 'item' : 'items'}`}>Bag <span id="count">{data.bagCount}</span></a>
     </nav>

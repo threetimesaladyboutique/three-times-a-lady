@@ -12,6 +12,7 @@
     ['/admin/purses', 'Purses'],
     ['/admin/styles', 'Styles'],
     ['/admin/store', 'Store info'],
+    ['/admin/page', 'Page editor'],
     ['/admin/changes', 'Recent changes'],
     ['/admin', 'Orders'],
   ];
@@ -48,6 +49,7 @@
           <a href="/admin/purses" aria-current={here('/admin/purses')}>Purses</a>
           <a href="/admin/styles" aria-current={here('/admin/styles')}>Styles</a>
           <a href="/admin/store" aria-current={here('/admin/store')}>Store info</a>
+          <a href="/admin/page" aria-current={here('/admin/page')}>Page editor</a>
           <a href="/admin/changes" aria-current={here('/admin/changes')}>Changes</a>
         </nav>
       </div>
