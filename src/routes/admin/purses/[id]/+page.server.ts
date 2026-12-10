@@ -2,9 +2,17 @@ import { error, fail } from '@sveltejs/kit';
 import { asChanges, colorList, readFields, readUploads, type PurseFields } from '$lib/server/admin/purseForm';
 import type { Product } from '$lib/server/catalog';
 import { tracked, undoFromForm } from '$lib/server/admin/tracked';
-import { changePurse, movePhoto, OwnerProblem, photoOrder, planMove, purse, removePhoto, storePictures, styles } from '$lib/server/owner/purses';
+import { changePurse, cleanColors, movePhoto, OwnerProblem, photoOrder, planMove, purse, removePhoto, storePictures, styles } from '$lib/server/owner/purses';
 import { ownerOnly } from '$lib/server/owner/sessions';
 import type { Actions, PageServerLoad } from './$types';
+
+function sameColors(typed: string, saved: string[]): boolean {
+  try {
+    return cleanColors(colorList(typed)).join('\n') === saved.join('\n');
+  } catch {
+    return false;
+  }
+}
 
 const NOTHING = 'Nothing to save. It’s already like that.';
 const asCents = (text: string) => Math.round(Number(text.replace(/[$,\s]/g, '')) * 100);
@@ -18,7 +26,7 @@ function sameAsSaved(fields: PurseFields, saved: Product): boolean {
     fields.style === (saved.category_slug ?? '') &&
     fields.status === saved.status &&
     fields.sold === Boolean(saved.sold_out) &&
-    colorList(fields.colors).join('\n') === saved.colors.join('\n')
+    sameColors(fields.colors, saved.colors)
   );
 }
 

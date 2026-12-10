@@ -9,7 +9,7 @@ export const load: LayoutServerLoad = async ({ locals, platform, url, route, req
   const admin = inAdmin(route.id, url.pathname);
   const [samples, styles] = await Promise.all([
     locals.db.prepare("SELECT 1 FROM products WHERE is_sample = 1 AND status = 'live' LIMIT 1").first(),
-    admin ? Promise.resolve([]) : stylesOnShelf(locals.db),
+    admin ? Promise.resolve([]) : stylesOnShelf(locals.db, locals.settings.catalog.show_sold),
   ]);
   return {
     settings: request.method === 'GET' ? locals.settings : await loadSettings(locals.db),

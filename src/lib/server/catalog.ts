@@ -76,10 +76,10 @@ export function readColors(raw: string | null | undefined): string[] {
 
 export type Style = { name: string; slug: string };
 
-export async function stylesOnShelf(db: D1Database): Promise<Style[]> {
+export async function stylesOnShelf(db: D1Database, showSold = true): Promise<Style[]> {
   const { results } = await db
     .prepare(
-      `SELECT c.name, c.slug FROM categories c WHERE EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id AND p.status = 'live') ORDER BY c.sort, c.name`,
+      `SELECT c.name, c.slug FROM categories c WHERE EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id AND p.status = 'live'${showSold ? '' : ' AND p.sold_out = 0'}) ORDER BY c.sort, c.name`,
     )
     .all<Style>();
   return results;

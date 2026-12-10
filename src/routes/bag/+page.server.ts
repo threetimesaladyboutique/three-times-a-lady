@@ -1,5 +1,5 @@
 import { redirect, type Cookies } from '@sveltejs/kit';
-import { BAG_COOKIE, bagKey, bagLines, serializeBag, setQuantity, subtotal, type Bag } from '$lib/server/bag';
+import { BAG_COOKIE, bagKey, bagLines, fitsCookie, serializeBag, setQuantity, subtotal, type Bag } from '$lib/server/bag';
 import { byIds } from '$lib/server/catalog';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -21,9 +21,10 @@ export const actions: Actions = {
     const [product] = await byIds(locals.db, [id]);
     const asked = String(form.get('color') ?? '').trim().toLowerCase();
     const color = product?.colors.find((c) => c.toLowerCase() === asked) ?? '';
-    if (product && product.colors.length > 0 && !color) redirect(303, `/p/${product.slug}?pick=color`);
+    if (product && product.status === 'live' && !product.sold_out && product.colors.length > 0 && !color) redirect(303, `/p/${product.slug}?pick=color`);
     const key = bagKey(id, color);
-    saveBag(cookies, setQuantity(locals.bag, key, (locals.bag.get(key) ?? 0) + 1, locals.settings));
+    const next = setQuantity(locals.bag, key, (locals.bag.get(key) ?? 0) + 1, locals.settings);
+    if (fitsCookie(next)) saveBag(cookies, next);
     redirect(303, '/bag');
   },
   update: async ({ request, locals, cookies }) => {

@@ -53,6 +53,7 @@ export async function bagLines(db: D1Database, bag: Bag, s: Settings): Promise<{
   const notes: string[] = [];
   const kept: Bag = new Map();
   const max = maxQuantity(s);
+  const perProduct = new Map<number, number>();
   for (const [key, qty] of bag) {
     const { id, color: asked } = splitKey(key);
     const product = products.find((p) => p.id === id);
@@ -70,7 +71,14 @@ export async function bagLines(db: D1Database, bag: Bag, s: Settings): Promise<{
       continue;
     }
     const line = bagKey(id, color);
-    const q = Math.min(qty + (kept.get(line) ?? 0), max);
+    const room = max - (perProduct.get(id) ?? 0);
+    if (room <= 0) {
+      notes.push(`Only ${max} of ${product.name} can be ordered, so we took the extra out of your bag.`);
+      continue;
+    }
+    const add = Math.min(qty, room);
+    perProduct.set(id, (perProduct.get(id) ?? 0) + add);
+    const q = add + (kept.get(line) ?? 0);
     const unit = effectivePrice(product);
     if (kept.has(line)) {
       const earlier = lines.find((l) => l.key === line)!;
@@ -82,6 +90,12 @@ export async function bagLines(db: D1Database, bag: Bag, s: Settings): Promise<{
     kept.set(line, q);
   }
   return { lines, notes, bag: kept };
+}
+
+export const MAX_COOKIE_CHARS = 3500;
+
+export function fitsCookie(bag: Bag): boolean {
+  return encodeURIComponent(serializeBag(bag)).length <= MAX_COOKIE_CHARS;
 }
 
 export function lineName(name: string, color: string): string {

@@ -100,3 +100,21 @@ describe('gift cards and the tax note', () => {
     expect(s.policies.returns).toBe('');
   });
 });
+
+describe('one-of-a-kind items with colors', () => {
+  it('lets a shop that is not made to order sell only one of an item, whatever the colors', async () => {
+    const bag = await makePurse({ name: 'Only One Bag', colors: ['Black', 'Tan'] });
+    const { lines, notes } = await bagLines(db, parseBag(`${bag}|Black:1,${bag}|Tan:1`), settings({ made_to_order: false }));
+    expect(lines.map((l) => [l.color, l.qty])).toEqual([['Black', 1]]);
+    expect(notes).toEqual(['Only 1 of Only One Bag can be ordered, so we took the extra out of your bag.']);
+  });
+
+  it('caps a made-to-order item at 10 across its colors', async () => {
+    const bag = await makePurse({ name: 'Many Colors Bag', colors: ['Black', 'Tan'] });
+    const { lines } = await bagLines(db, parseBag(`${bag}|Black:7,${bag}|Tan:7`), settings({ made_to_order: true }));
+    expect(lines.map((l) => [l.color, l.qty])).toEqual([
+      ['Black', 7],
+      ['Tan', 3],
+    ]);
+  });
+});
