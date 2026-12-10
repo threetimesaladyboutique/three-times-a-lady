@@ -16,6 +16,7 @@
   const hours = $derived((kept('hours') as typeof data.hours | undefined) ?? data.hours);
   const closures = $derived((kept('closures') as typeof data.closures | undefined) ?? data.closures);
   const emails = $derived((kept('emails') as typeof data.emails | undefined) ?? data.emails);
+  const gift = $derived((kept('gift') as typeof data.gift | undefined) ?? data.gift);
   let photoSends = $state(0);
   const photoSent = () => async ({ result, update }: Parameters<ReturnType<typeof keep>>[0]) => {
     try {
@@ -30,7 +31,8 @@
     ['contact', 'Phone and address'],
     ['hours', 'Hours'],
     ['closed', 'Closed days'],
-    ['pickup', 'Pickup, shipping and returns'],
+    ['pickup', 'Shipping, taxes and returns'],
+    ['gift', 'Gift cards'],
     ['banner', 'Banner'],
     ['colors', 'Colors'],
     ['emails', 'Order emails'],
@@ -158,11 +160,12 @@
 </section>
 
 <section class="apanel" aria-labelledby="pickup">
-<h2 id="pickup">Pickup, shipping and returns</h2>
+<h2 id="pickup">Shipping, taxes and returns</h2>
 <form method="post" action="?/pickup" class="stack" use:enhance={keep}>
   <label class="check"><input type="checkbox" name="made_to_order" checked={pickup.made_to_order} /> Purses are ordered for each customer</label>
   <div class="field"><label for="lead-time">How long they take</label><input id="lead-time" name="lead_time" value={pickup.lead_time} maxlength="60" aria-describedby="lead-hint" /><span class="hint" id="lead-hint">Like: 2–3 weeks</span></div>
   <div class="field"><label for="pickup-text">Pickup instructions <span class="hint">(shown at checkout)</span></label><textarea id="pickup-text" name="pickup_instructions" rows="3" maxlength="1000">{pickup.pickup_instructions}</textarea></div>
+  <div class="field"><label for="taxes">Sales tax note <span class="hint">(shown on your Taxes | Shipping page)</span></label><textarea id="taxes" name="taxes" rows="3" maxlength="2000">{pickup.taxes}</textarea></div>
   <div class="field"><label for="returns">Return policy</label><textarea id="returns" name="returns" rows="3" maxlength="2000">{pickup.returns}</textarea></div>
   <label class="check"><input type="checkbox" name="show_sold" checked={pickup.show_sold} /> Keep sold purses on the site, marked Sold</label>
   <label class="check"><input type="checkbox" name="pickup_on" checked={pickup.pickup_on} /> Offer store pickup at checkout</label>
@@ -171,9 +174,19 @@
   <div class="field"><label for="ship-price">Shipping price ($)</label><input id="ship-price" name="shipping_price" inputmode="decimal" value={pickup.shipping_price} placeholder="9.95" aria-describedby="ship-price-hint" /><span class="hint" id="ship-price-hint">One flat price per order. Needed before shipping can be turned on.</span></div>
   <div class="field"><label for="ship-free">Free shipping on orders of ($ or more)</label><input id="ship-free" name="free_shipping_over" inputmode="decimal" value={pickup.free_shipping_over} placeholder="Leave empty for none" /></div>
   <div class="field"><label for="ship-note">Shipping note <span class="hint">(shown at checkout)</span></label><textarea id="ship-note" name="shipping_note" rows="2" maxlength="1000">{pickup.shipping_note}</textarea></div>
-  <button class="btn btn-hot" type="submit">Save pickup, shipping and returns</button>
+  <button class="btn btn-hot" type="submit">Save shipping, taxes and returns</button>
 </form>
 
+</section>
+
+<section class="apanel" aria-labelledby="gift">
+<h2 id="gift">Gift cards</h2>
+<p class="help">Sell digital gift cards through Square: turn on eGift Cards in your Square Dashboard, then paste the link to your eGift Card page here. A “Digital gift cards” link shows in your Shop the Store menu once the link is saved.</p>
+<form method="post" action="?/gift" class="stack" use:enhance={keep}>
+  <div class="field"><label for="gift-url">Square eGift Card page link</label><input id="gift-url" name="gift_card_url" value={gift.gift_card_url} inputmode="url" autocomplete="off" placeholder="https://squareup.com/gift/…" /></div>
+  <div class="field"><label for="gift-text">Words on your gift card page <span class="hint">(leave empty for ours)</span></label><textarea id="gift-text" name="gift_card_text" rows="3" maxlength="2000">{gift.gift_card_text}</textarea></div>
+  <button class="btn btn-hot" type="submit">Save gift cards</button>
+</form>
 </section>
 
 <section class="apanel" aria-labelledby="banner">

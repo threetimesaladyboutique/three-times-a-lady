@@ -9,15 +9,15 @@ export function settings(overrides: Partial<Settings['catalog']> = {}): Settings
 
 let seq = 0;
 
-export async function makePurse(fields: Partial<{ name: string; price_cents: number; sale_price_cents: number | null; status: string; sold_out: number; position: number; category_id: number | null; photo: string }> = {}): Promise<number> {
+export async function makePurse(fields: Partial<{ name: string; price_cents: number; sale_price_cents: number | null; status: string; sold_out: number; position: number; category_id: number | null; photo: string; colors: string[] }> = {}): Promise<number> {
   seq++;
   const name = fields.name ?? `Test Purse ${seq}`;
   const row = await db
     .prepare(
-      `INSERT INTO products (name, slug, description, price_cents, sale_price_cents, status, sold_out, position, category_id, published_at)
-       VALUES (?, ?, 'Soft leather.', ?, ?, ?, ?, ?, ?, datetime('now')) RETURNING id`,
+      `INSERT INTO products (name, slug, description, price_cents, sale_price_cents, status, sold_out, position, category_id, colors, published_at)
+       VALUES (?, ?, 'Soft leather.', ?, ?, ?, ?, ?, ?, ?, datetime('now')) RETURNING id`,
     )
-    .bind(name, `${name.toLowerCase().replace(/\W+/g, '-')}-${seq}`, fields.price_cents ?? 4800, fields.sale_price_cents ?? null, fields.status ?? 'live', fields.sold_out ?? 0, fields.position ?? seq, fields.category_id ?? null)
+    .bind(name, `${name.toLowerCase().replace(/\W+/g, '-')}-${seq}`, fields.price_cents ?? 4800, fields.sale_price_cents ?? null, fields.status ?? 'live', fields.sold_out ?? 0, fields.position ?? seq, fields.category_id ?? null, JSON.stringify(fields.colors ?? []))
     .first<{ id: number }>();
   const id = row!.id;
   await db.prepare('INSERT INTO photos (product_id, key, width, height) VALUES (?, ?, 800, 1000)').bind(id, fields.photo ?? `purses/${id}/a.jpg`).run();

@@ -5,7 +5,7 @@
   import type { StyleChoice } from '$lib/server/owner/purses';
   import PhotoPicker from './PhotoPicker.svelte';
 
-  type Values = { name: string; price: string; sale_price: string; description: string; style: string; status: string; sold: boolean };
+  type Values = { name: string; price: string; sale_price: string; description: string; style: string; status: string; sold: boolean; colors: string };
   let { values: given, styles, submit, isNew }: { values: Values; styles: StyleChoice[]; submit: string; isNew: boolean } = $props();
   const fields = $state(untrack(() => ({ ...given })));
   let working = $state(0);
@@ -71,6 +71,11 @@
       <option value="">No style</option>
       {#each styles as st (st.slug)}<option value={st.slug}>{st.name}</option>{/each}
     </select>
+  </div>
+  <div class="field">
+    <label for="colors">Colors</label>
+    <textarea id="colors" name="colors" rows="3" maxlength="700" bind:value={fields.colors} aria-describedby="colors-hint"></textarea>
+    <span class="hint" id="colors-hint">One color per line, like Black, Tan, Pink. Shoppers pick one from a list. Leave empty if it comes in one color.</span>
   </div>
   <div class="field">
     <label for="description">Description</label>

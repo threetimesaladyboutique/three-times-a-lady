@@ -22,6 +22,7 @@
           style: p.category_slug ?? '',
           status: p.status,
           sold: p.sold_out,
+          colors: p.colors.join('\n'),
         },
   );
   const added = $derived(

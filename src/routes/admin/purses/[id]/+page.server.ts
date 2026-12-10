@@ -1,5 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
-import { asChanges, readFields, readUploads, type PurseFields } from '$lib/server/admin/purseForm';
+import { asChanges, colorList, readFields, readUploads, type PurseFields } from '$lib/server/admin/purseForm';
 import type { Product } from '$lib/server/catalog';
 import { tracked, undoFromForm } from '$lib/server/admin/tracked';
 import { changePurse, movePhoto, OwnerProblem, photoOrder, planMove, purse, removePhoto, storePictures, styles } from '$lib/server/owner/purses';
@@ -17,7 +17,8 @@ function sameAsSaved(fields: PurseFields, saved: Product): boolean {
     fields.description.replace(/\r\n/g, '\n') === saved.description &&
     fields.style === (saved.category_slug ?? '') &&
     fields.status === saved.status &&
-    fields.sold === Boolean(saved.sold_out)
+    fields.sold === Boolean(saved.sold_out) &&
+    colorList(fields.colors).join('\n') === saved.colors.join('\n')
   );
 }
 

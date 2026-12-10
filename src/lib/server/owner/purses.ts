@@ -13,6 +13,7 @@ export type NewPurse = {
   style?: string | null;
   sale_price?: number | null;
   status?: Status;
+  colors?: string[];
 };
 
 export type PurseChanges = Partial<{
@@ -24,6 +25,7 @@ export type PurseChanges = Partial<{
   status: Status;
   sold: boolean;
   position: number;
+  colors: string[];
 }>;
 
 export type PhotoResult = { added: { id: number; key: string; width: number; height: number }[]; problems: string[] };
@@ -43,6 +45,23 @@ export function cleanDescription(text: string): string {
   const t = text.trim();
   if (t.length > 4000) throw new OwnerProblem('The description is too long. Keep it under 4,000 characters.');
   return t;
+}
+
+export const MAX_COLORS = 20;
+
+export function cleanColors(list: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    const color = raw.replace(/[,:|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (color === '') continue;
+    if (color.length > 30) throw new OwnerProblem(`"${color}" is too long for a color. Keep each color under 30 letters, like Black or Tan.`);
+    if (seen.has(color.toLowerCase())) continue;
+    seen.add(color.toLowerCase());
+    out.push(color);
+  }
+  if (out.length > MAX_COLORS) throw new OwnerProblem(`A purse can have up to ${MAX_COLORS} colors.`);
+  return out;
 }
 
 export function slugify(s: string): string {
@@ -102,10 +121,10 @@ export async function createPurse(db: D1Database, input: NewPurse): Promise<Prod
   const slug = await uniqueSlug(db, name);
   const row = await db
     .prepare(
-      `INSERT INTO products (category_id, name, slug, description, price_cents, sale_price_cents, status, position, published_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MIN(position), 1) - 1 FROM products), CASE WHEN ? = 'live' THEN datetime('now') END) RETURNING id`,
+      `INSERT INTO products (category_id, name, slug, description, price_cents, sale_price_cents, status, colors, position, published_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MIN(position), 1) - 1 FROM products), CASE WHEN ? = 'live' THEN datetime('now') END) RETURNING id`,
     )
-    .bind(category, name, slug, cleanDescription(input.description ?? ''), price, sale, status, status)
+    .bind(category, name, slug, cleanDescription(input.description ?? ''), price, sale, status, JSON.stringify(cleanColors(input.colors ?? [])), status)
     .first<{ id: number }>();
   return purse(db, row!.id);
 }
@@ -145,6 +164,7 @@ export async function changePurse(db: D1Database, id: number, changes: PurseChan
   }
   if (changes.sold !== undefined) set('sold_out', changes.sold ? 1 : 0);
   if (changes.position !== undefined) set('position', Math.trunc(changes.position));
+  if (changes.colors !== undefined) set('colors', JSON.stringify(cleanColors(changes.colors)));
   if (sets.length === 0) return current;
   sets.push("updated_at = datetime('now')", 'is_sample = 0');
   await db

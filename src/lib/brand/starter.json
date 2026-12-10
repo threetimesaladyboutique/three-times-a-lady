@@ -13,6 +13,8 @@
       "address_note": "",
       "phone": "",
       "facebook_url": "",
+      "gift_card_url": "",
+      "gift_card_text": "",
       "award_text": "",
       "order_prefix": "SHOP-",
       "notify_emails": [],
@@ -103,7 +105,8 @@
       "shipping_note": ""
     },
     "policies": {
-      "returns": ""
+      "returns": "",
+      "taxes": ""
     },
     "catalog": {
       "show_sold": true,

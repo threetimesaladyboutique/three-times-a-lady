@@ -13,6 +13,8 @@
       "address_note": "Across from Sam's Club",
       "phone": "(870) 206-8021",
       "facebook_url": "",
+      "gift_card_url": "",
+      "gift_card_text": "",
       "award_text": "Voted Best Boutique in Northeast Arkansas 2026",
       "order_prefix": "TTL-",
       "notify_emails": [],
@@ -135,7 +137,8 @@
       "shipping_note": ""
     },
     "policies": {
-      "returns": ""
+      "returns": "",
+      "taxes": ""
     },
     "catalog": {
       "show_sold": true,
