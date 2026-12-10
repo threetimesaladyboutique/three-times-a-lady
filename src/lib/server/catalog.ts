@@ -16,12 +16,13 @@ export type Product = {
   category_id: number | null;
   category_name: string | null;
   category_slug: string | null;
+  colors: string[];
   photos: Photo[];
 };
 
-type ProductRow = Omit<Product, 'photos' | 'sold_out' | 'is_sample'> & { sold_out: number; is_sample: number };
+type ProductRow = Omit<Product, 'photos' | 'sold_out' | 'is_sample' | 'colors'> & { sold_out: number; is_sample: number; colors: string };
 
-const SELECT = `SELECT p.id, p.name, p.slug, p.description, p.price_cents, p.sale_price_cents, p.status, p.sold_out, p.is_sample,
+const SELECT = `SELECT p.id, p.name, p.slug, p.description, p.price_cents, p.sale_price_cents, p.status, p.sold_out, p.is_sample, p.colors,
   p.category_id, c.name AS category_name, c.slug AS category_slug
   FROM products p LEFT JOIN categories c ON c.id = p.category_id`;
 
@@ -64,12 +65,21 @@ export async function moreLike(db: D1Database, product: Product, limit = 3): Pro
   return withPhotos(db, results);
 }
 
+export function readColors(raw: string | null | undefined): string[] {
+  try {
+    const list: unknown = JSON.parse(raw ?? '[]');
+    return Array.isArray(list) ? list.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : [];
+  } catch {
+    return [];
+  }
+}
+
 export type Style = { name: string; slug: string };
 
-export async function stylesOnShelf(db: D1Database): Promise<Style[]> {
+export async function stylesOnShelf(db: D1Database, showSold = true): Promise<Style[]> {
   const { results } = await db
     .prepare(
-      `SELECT c.name, c.slug FROM categories c WHERE EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id AND p.status = 'live') ORDER BY c.sort, c.name`,
+      `SELECT c.name, c.slug FROM categories c WHERE EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id AND p.status = 'live'${showSold ? '' : ' AND p.sold_out = 0'}) ORDER BY c.sort, c.name`,
     )
     .all<Style>();
   return results;
@@ -86,6 +96,7 @@ async function withPhotos(db: D1Database, rows: ProductRow[]): Promise<Product[]
     ...r,
     sold_out: r.sold_out === 1,
     is_sample: r.is_sample === 1,
+    colors: readColors(r.colors),
     photos: results.filter((ph) => ph.product_id === r.id).map(({ id, key, width, height }) => ({ id, key, width, height })),
   }));
 }

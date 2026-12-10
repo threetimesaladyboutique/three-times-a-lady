@@ -12,7 +12,14 @@
   const lockup = $derived(headerLockup(s));
   const footLogo = $derived(s.store.logo_footer || s.store.logo_tall || s.store.logo);
   const themeTag = $derived(`<style>${themeCss(s)}</style>`);
+  let menuOpen = $state(false);
+  let menu: HTMLDetailsElement | undefined = $state();
+  function closeOutside(e: MouseEvent) {
+    if (menuOpen && menu && !menu.contains(e.target as Node)) menuOpen = false;
+  }
 </script>
+
+<svelte:window onclick={closeOutside} onkeydown={(e) => e.key === 'Escape' && (menuOpen = false)} />
 
 <svelte:head>
   <title>{s.store.name}</title>
@@ -43,7 +50,19 @@
       >
     {/if}
     <nav aria-label="Main">
-      <a href="/#shop">Shop purses</a>
+      <details class="shopmenu" bind:this={menu} bind:open={menuOpen}>
+        <summary>Shop the Store</summary>
+        <div class="menupanel" role="presentation" onclick={() => (menuOpen = false)}>
+          <a href="/#shop">Shop all</a>
+          {#each data.styles as c (c.slug)}<a href="/?cat={c.slug}#shop">{c.name}</a>{/each}
+          {#if s.store.gift_card_url}<a href="/gift-cards">Digital gift cards</a>{/if}
+          <span class="narrow-links">
+            {#if s.about.enabled}<a href="/#about">About</a>{:else if partShown(s, 'how')}<a href="/#how">How it works</a>{/if}
+            <a href="/#visit">Visit us</a>
+          </span>
+        </div>
+      </details>
+      <a class="navtax" href="/shipping">Taxes | Shipping</a>
       {#if s.about.enabled}<a href="/#about">About</a>{:else if partShown(s, 'how')}<a href="/#how">How it works</a>{/if}
       <a href="/#visit">Visit us</a>
       <a class="bagbtn" href="/bag" aria-label={`Your bag, ${data.bagCount} ${data.bagCount === 1 ? 'item' : 'items'}`}>Bag <span id="count">{data.bagCount}</span></a>
@@ -63,7 +82,7 @@
         href={s.store.facebook_url}
         target="_blank"
         rel="noopener">Facebook</a
-      > · {/if}<a href="/policies">Store policies</a> · Website by HoggBuilt
+      > · {/if}{#if s.store.gift_card_url}<a href="/gift-cards">Gift cards</a>{' · '}{/if}<a href="/shipping">Taxes &amp; shipping</a> · <a href="/policies">Store policies</a> · Website by HoggBuilt
   </div>
 </footer>
 {/if}

@@ -1,7 +1,7 @@
 import { MAX_PHOTOS_PER_CALL, PhotoProblem, readPicture, type Picture } from '$lib/server/owner/images';
 import { OwnerProblem, type NewPurse, type PurseChanges, type Status } from '$lib/server/owner/purses';
 
-export type PurseFields = { name: string; price: string; sale_price: string; description: string; style: string; status: Status; sold: boolean };
+export type PurseFields = { name: string; price: string; sale_price: string; description: string; style: string; status: Status; sold: boolean; colors: string };
 
 const STATUSES: Status[] = ['live', 'draft', 'hidden'];
 
@@ -16,7 +16,12 @@ export function readFields(form: FormData): PurseFields {
     style: text('style'),
     status: STATUSES.includes(status) ? status : 'live',
     sold: form.get('sold') === 'on',
+    colors: String(form.get('colors') ?? '').trim(),
   };
+}
+
+export function colorList(text: string): string[] {
+  return text.split(/[\n,]+/).map((c) => c.trim()).filter(Boolean);
 }
 
 function dollars(v: string): number {
@@ -24,7 +29,7 @@ function dollars(v: string): number {
 }
 
 export function asNew(f: PurseFields): NewPurse {
-  return { name: f.name, price: dollars(f.price), sale_price: f.sale_price ? dollars(f.sale_price) : null, description: f.description, style: f.style || null, status: f.status };
+  return { name: f.name, price: dollars(f.price), sale_price: f.sale_price ? dollars(f.sale_price) : null, description: f.description, style: f.style || null, status: f.status, colors: colorList(f.colors) };
 }
 
 export function asChanges(f: PurseFields): PurseChanges {

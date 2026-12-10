@@ -29,6 +29,8 @@
   <div class="cb" style="padding-top:0;flex:0">
     {#if product.sold_out}
       <button class="add" type="button" disabled>Sold</button>
+    {:else if product.colors.length > 0}
+      <a class="add pickcolor" href="/p/{product.slug}">Choose a color <span class="visually-hidden">: {product.name}</span></a>
     {:else}
       <form method="post" action="/bag?/add">
         <input type="hidden" name="product_id" value={product.id} />

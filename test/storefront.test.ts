@@ -76,17 +76,17 @@ describe('the shelf', () => {
 describe('the bag', () => {
   it('reads only well-formed lines from the cookie', () => {
     expect([...parseBag('12:1,15:2,bad,7:0,9:999,1:1')]).toEqual([
-      [12, 1],
-      [15, 2],
-      [1, 1],
+      ['12', 1],
+      ['15', 2],
+      ['1', 1],
     ]);
-    expect(serializeBag(new Map([[3, 2]]))).toBe('3:2');
+    expect(serializeBag(new Map([['3', 2]]))).toBe('3:2');
   });
 
   it('lets a made-to-order shopper take up to 10 of a purse, and a one-of-a-kind shop only 1', () => {
-    expect(setQuantity(new Map(), 5, 50, settings({ made_to_order: true })).get(5)).toBe(10);
-    expect(setQuantity(new Map(), 5, 3, settings({ made_to_order: false })).get(5)).toBe(1);
-    expect(setQuantity(new Map([[5, 2]]), 5, 0, settings()).has(5)).toBe(false);
+    expect(setQuantity(new Map(), '5', 50, settings({ made_to_order: true })).get('5')).toBe(10);
+    expect(setQuantity(new Map(), '5', 3, settings({ made_to_order: false })).get('5')).toBe(1);
+    expect(setQuantity(new Map([['5', 2]]), '5', 0, settings()).has('5')).toBe(false);
   });
 
   it('prices from the store, uses the sale price, and drops purses that sold or were taken down', async () => {
@@ -102,7 +102,7 @@ describe('the bag', () => {
     expect(subtotal(lines)).toBe(16000);
     expect(notes).toHaveLength(3);
     expect(notes[0]).toContain('Cherry Satchel sold');
-    expect([...bag.keys()]).toEqual([tote, clutch]);
+    expect([...bag.keys()]).toEqual([String(tote), String(clutch)]);
   });
 });
 
@@ -135,7 +135,7 @@ describe('checkout', () => {
     const { lines } = await bagLines(db, parseBag(`${tote}:1`), settings());
     const order = await createOrder(db, settings(), lines, shopper, 'test', true);
     const restored = await cancelUnpaid(db, order, 'The checkout was not finished.');
-    expect([...restored!]).toEqual([[tote, 1]]);
+    expect([...restored!]).toEqual([[String(tote), 1]]);
     expect(await cancelUnpaid(db, order, 'again')).toBeNull();
     expect((await findOrder(db, order.number, order.access_key))?.status).toBe('cancelled');
   });

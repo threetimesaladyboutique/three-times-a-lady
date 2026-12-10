@@ -68,6 +68,16 @@
         {:else}
           <form method="post" action="/bag?/add">
             <input type="hidden" name="product_id" value={p.id} />
+            {#if p.colors.length > 0}
+              <div class="colorpick">
+                <label for="color">Color</label>
+                <select id="color" name="color" required aria-invalid={data.pickColor ? 'true' : undefined} aria-describedby={data.pickColor ? 'color-needed' : undefined}>
+                  <option value="" selected disabled>Choose a color</option>
+                  {#each p.colors as c (c)}<option value={c}>{c}</option>{/each}
+                </select>
+                {#if data.pickColor}<span class="needed" id="color-needed" role="alert">Please choose a color first.</span>{/if}
+              </div>
+            {/if}
             <button class="btn btn-hot" type="submit">Add to bag</button>
           </form>
           {#if s.catalog.made_to_order}

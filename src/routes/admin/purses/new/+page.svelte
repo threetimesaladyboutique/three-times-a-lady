@@ -4,7 +4,7 @@
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
-  const blank = { name: '', price: '', sale_price: '', description: '', style: '', status: 'live', sold: false };
+  const blank = { name: '', price: '', sale_price: '', description: '', style: '', status: 'live', sold: false, colors: '' };
 </script>
 
 <p class="backrow"><a class="sbtn" href="/admin/purses">← All purses</a></p>

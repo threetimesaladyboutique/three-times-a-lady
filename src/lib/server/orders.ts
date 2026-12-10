@@ -1,5 +1,5 @@
 import type { Settings } from '$lib/settings';
-import { subtotal, type BagLine } from './bag';
+import { bagKey, lineName, subtotal, type Bag, type BagLine } from './bag';
 import { cleanTracking } from '$lib/tracking';
 
 import { nextStatuses, type OrderStatus } from '$lib/orderStatus';
@@ -104,8 +104,8 @@ export async function createOrder(
     db.prepare('UPDATE orders SET number = ? WHERE id = ?').bind(number, created.id),
     ...lines.map((l) =>
       db
-        .prepare('INSERT INTO order_items (order_id, product_id, name, photo_key, unit_price_cents, quantity, line_total_cents) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .bind(created.id, l.product.id, l.product.name, l.product.photos[0]?.key ?? null, l.unit, l.qty, l.line),
+        .prepare('INSERT INTO order_items (order_id, product_id, name, color, photo_key, unit_price_cents, quantity, line_total_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .bind(created.id, l.product.id, lineName(l.product.name, l.color), l.color, l.product.photos[0]?.key ?? null, l.unit, l.qty, l.line),
     ),
   ]);
   const order = await findOrder(db, number, accessKey);
@@ -147,17 +147,17 @@ export async function markPaid(db: D1Database, order: Order, reference: string):
   return res.meta.changes === 1;
 }
 
-export async function cancelUnpaid(db: D1Database, order: Order, reason: string): Promise<Map<number, number> | null> {
+export async function cancelUnpaid(db: D1Database, order: Order, reason: string): Promise<Bag | null> {
   const res = await db
     .prepare("UPDATE orders SET status = 'cancelled', cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ? AND status = 'pending_payment'")
     .bind(reason, order.id)
     .run();
   if (res.meta.changes !== 1) return null;
   const { results } = await db
-    .prepare('SELECT product_id, quantity FROM order_items WHERE order_id = ? AND product_id IS NOT NULL')
+    .prepare('SELECT product_id, color, quantity FROM order_items WHERE order_id = ? AND product_id IS NOT NULL')
     .bind(order.id)
-    .all<{ product_id: number; quantity: number }>();
-  return new Map(results.map((r) => [r.product_id, r.quantity]));
+    .all<{ product_id: number; color: string; quantity: number }>();
+  return new Map(results.map((r) => [bagKey(r.product_id, r.color), r.quantity]));
 }
 
 export function isPaid(o: Pick<Order, 'status'>): boolean {

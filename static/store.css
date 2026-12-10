@@ -31,7 +31,7 @@ nav a{padding:10px 13px;text-decoration:none;font-weight:500;color:#f3e6eb;font-
 nav a:hover{color:var(--pink)}
 .bagbtn{display:flex;align-items:center;gap:8px;background:var(--hot);color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:600;margin-left:6px}
 .bagbtn span{background:#fff;color:var(--hot);border-radius:999px;min-width:22px;height:22px;display:inline-grid;place-items:center;font-size:13px;padding:0 6px}
-@media(max-width:760px){nav a{display:none}.brand .script{font-size:28px}.bow{width:26px;height:16px}}
+@media(max-width:760px){nav>a:not(.bagbtn){display:none}.brand .script{font-size:28px}.bow{width:26px;height:16px}}
 .promo{background:linear-gradient(90deg,#f9c9da,#fde9f0 50%,#f9c9da);border-bottom:1px solid var(--pink)}
 .promo .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px;padding-top:10px;padding-bottom:10px;text-align:center}
 .promo .script{font-size:26px;line-height:1.1;color:var(--deep)}
@@ -477,3 +477,20 @@ form .leadbox{margin:0 0 14px}
 .designgrid .ph img,.pd .ph.checker img{padding:8%}
 .artform{display:grid;gap:14px;margin:10px 0 8px}
 .printdesigns{margin:0 0 18px;text-align:center}
+.shopmenu{position:relative}
+.shopmenu summary{list-style:none;cursor:pointer;padding:10px 13px;font-weight:500;color:#f3e6eb;font-size:15px;letter-spacing:.04em;display:flex;align-items:center;gap:6px;min-height:44px}
+.shopmenu summary::-webkit-details-marker{display:none}
+.shopmenu summary::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+.shopmenu[open] summary::after{transform:rotate(-135deg) translateY(-1px)}
+.shopmenu summary:hover,.shopmenu[open] summary{color:var(--pink)}
+.shopmenu .narrow-links{display:none}
+.menupanel{position:absolute;top:calc(100% + 6px);left:0;min-width:220px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(26,20,24,.22);padding:8px;display:flex;flex-direction:column;z-index:30}
+.menupanel a{display:block;padding:11px 14px;border-radius:9px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:500;letter-spacing:.01em}
+.menupanel a:hover,.menupanel a:focus-visible{background:var(--blush);color:var(--deep)}
+@media(max-width:760px){header.top .wrap{flex-wrap:wrap;row-gap:0;padding-bottom:2px}header.top .brand{flex:1 1 calc(100% - 120px);min-width:0}nav{display:contents}.bagbtn{order:1}.shopmenu{order:2;margin-left:-13px}nav>a.navtax{order:3;display:block}.shopmenu .narrow-links{display:flex;flex-direction:column;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.menupanel{min-width:240px;max-height:70vh;overflow:auto}}
+.colorpick{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
+.colorpick label{font-weight:600;font-size:15px}
+.colorpick select{font:inherit;font-size:17px;min-height:50px;padding:10px 14px;border:1.5px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink)}
+.colorpick select[aria-invalid=true]{border-color:var(--hot)}
+.colorpick .needed{color:var(--deep);font-weight:600;font-size:15px}
+.add.pickcolor{display:block;text-align:center;text-decoration:none;line-height:24px}

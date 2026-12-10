@@ -19,19 +19,20 @@
     {#if data.lines.length === 0}
       <div class="panel" style="text-align:center">
         <p class="empty" style="padding:20px 0">Your bag is empty.</p>
-        <a class="btn btn-hot" href="/#shop">Shop purses</a>
+        <a class="btn btn-hot" href="/#shop">Shop the store</a>
       </div>
     {:else}
       <div class="bagpage">
         <div class="panel">
-          {#each data.lines as l (l.product.id)}
+          {#each data.lines as l (l.key)}
             <div class="it">
               <a class="th" href="/p/{l.product.slug}">{#if l.product.photos[0]}<img src={photoSrc(l.product.photos[0].key, 'thumb', data.resizing)} alt="" />{/if}</a>
               <div>
                 <b>{l.product.name}</b>
+                {#if l.color}<small>Color: {l.color}</small>{/if}
                 <small>{money(l.unit)} each</small>
-                <form method="post" action="?/update" class="qty" aria-label={`Quantity for ${l.product.name}`}>
-                  <input type="hidden" name="product_id" value={l.product.id} />
+                <form method="post" action="?/update" class="qty" aria-label={`Quantity for ${l.product.name}${l.color ? `, ${l.color}` : ''}`}>
+                  <input type="hidden" name="key" value={l.key} />
                   <button name="qty" value={l.qty - 1} aria-label="Remove one">−</button><span>{l.qty}</span><button
                     name="qty"
                     value={l.qty + 1}
@@ -40,7 +41,7 @@
                   >
                 </form>
                 <form method="post" action="?/update">
-                  <input type="hidden" name="product_id" value={l.product.id} /><button class="linkbtn" name="qty" value="0">Remove</button>
+                  <input type="hidden" name="key" value={l.key} /><button class="linkbtn" name="qty" value="0">Remove</button>
                 </form>
               </div>
               <div class="price">{money(l.line)}</div>

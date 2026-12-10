@@ -41,6 +41,7 @@ const status = z.enum(['live', 'draft', 'hidden']);
 export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'Add this purse (with photos and a price)', do: 'add_purse with name, price, description, style and photos' },
   { she_says: 'Change a price, name or description / put it on sale', do: 'list_purses search:"<words>" to find it, then update_purse (sale_price; null ends the sale)' },
+  { she_says: 'It comes in black, tan and pink / add a color choice', do: 'update_purse colors:["Black", "Tan", "Pink"] (the whole list; [] removes the choice)' },
   { she_says: 'This one sold / take it down / put it back up', do: 'update_purse sold:true, or status "hidden" / "live"' },
   { she_says: 'Put this purse first / move the pink one after the black tote', do: 'move_purse with purse_ids and to:"first", "last", "after" or "before" (other_purse_id for after/before; find ids with list_purses)' },
   { she_says: 'Add a new purse style / rename a style / remove a style', do: 'add_style name, rename_style style and new_name, or remove_style style (its purses stay on the site with no style)' },
@@ -56,6 +57,9 @@ export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'Change a heading or button further down the home page', do: 'update_store_settings section:"layout" changes:{shop_title, shop_script, how_title, step1_text, shop_button, …} (names from what_can_i_change; leave order and hidden to arrange_home_page)' },
   { she_says: 'New phone number, address or Facebook link', do: 'update_store_settings section:"store"' },
   { she_says: 'Turn on shipping for $9.95 / free shipping over $150 / turn off shipping', do: 'update_store_settings section:"fulfillment" {shipping_on:true, shipping_price:9.95} or {free_shipping_over:150} or {shipping_on:false}; store pickup on/off is {pickup_on:true/false} (pickup and shipping cannot both be off) (dollars; a price is needed before shipping can be on; one flat price per order)' },
+  { she_says: 'Sell gift cards / here is my Square eGift Card link', do: 'update_store_settings section:"store" {gift_card_url:"https://…", gift_card_text:"<her words, optional>"}; "" for gift_card_url takes the gift card link off the menu' },
+  { she_says: 'What we say about sales tax', do: 'update_store_settings section:"policies" {taxes:"<her words>"} (shown on the Taxes | Shipping page)' },
+  { she_says: 'Add Topanga / Jewelry / Shoes to the Shop the Store menu', do: 'add_style name; the menu lists every style that has something on the site, so give it items with update_purse style' },
   { she_says: 'Pickup instructions / return policy', do: 'update_store_settings section:"fulfillment" {pickup_instructions} or section:"policies" {returns}' },
   { she_says: 'How long special orders take / hide sold purses', do: 'update_store_settings section:"catalog" {lead_time, show_sold}' },
   { she_says: 'Change the colors or the script font', do: 'update_store_settings section:"theme" changes:{hot:"#e0177c", font_script:"Allura"} (colors are #rrggbb)' },
@@ -220,6 +224,7 @@ export function buildServer(ctx: ToolContext): McpServer {
         description: z.string().max(4000).default('').describe('Two short warm paragraphs about the purse.'),
         style: z.string().optional().describe('One of the store styles from store_summary, like Totes or Crossbody.'),
         sale_price: z.number().positive().optional().describe('Optional lower sale price in dollars.'),
+        colors: z.array(z.string().max(30)).max(20).optional().describe('Colors shoppers pick from, like ["Black", "Tan"]. Leave out when it comes in one color.'),
         status: status.default('live'),
         photos: photos.default([]).describe('The purse photos; the first is the cover. One or two per call when sending base64.'),
       },
@@ -256,7 +261,7 @@ export function buildServer(ctx: ToolContext): McpServer {
     {
       title: 'Change a purse',
       description:
-        'Change a purse: name, price, sale price (null removes the sale), description, style, status (live, draft, hidden), sold (true marks it sold), or position (lower shows first; to put a purse first, last or after another one, use move_purse instead). Only send what changes.',
+        'Change a purse: name, price, sale price (null removes the sale), description, style, colors (the full list shoppers pick from), status (live, draft, hidden), sold (true marks it sold), or position (lower shows first; to put a purse first, last or after another one, use move_purse instead). Only send what changes.',
       inputSchema: {
         purse_id: z.number().int(),
         name: z.string().min(2).max(120).optional(),
@@ -267,6 +272,7 @@ export function buildServer(ctx: ToolContext): McpServer {
         status: status.optional(),
         sold: z.boolean().optional(),
         position: z.number().int().optional(),
+        colors: z.array(z.string().max(30)).max(20).optional().describe('The whole list of colors shoppers pick from; [] removes the color choice.'),
       },
       annotations: { destructiveHint: false, idempotentHint: true },
     },
@@ -551,7 +557,7 @@ export function buildServer(ctx: ToolContext): McpServer {
     'get_store_settings',
     {
       title: 'Store settings',
-      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links; home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy; catalog is lead time and showing sold purses; layout is the headings and button words for the rest of the home page (its order and hidden lists are changed with arrange_home_page).`,
+      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links (gift_card_url is her Square eGift Card page, gift_card_text the words on her gift card page); home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy and the sales tax note (taxes); catalog is lead time and showing sold purses; layout is the headings and button words for the rest of the home page (its order and hidden lists are changed with arrange_home_page).`,
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -715,6 +721,7 @@ function card(ctx: ToolContext, p: Product, full: boolean) {
     sold: p.sold_out,
     sample: p.is_sample,
     style: p.category_name,
+    colors: p.colors,
     link: `${ctx.origin}/p/${p.slug}`,
     ...(full
       ? { description: p.description, photos: p.photos.map((ph) => ({ id: ph.id, url: `${ctx.origin}/photos/${ph.key}` })) }
