@@ -296,6 +296,17 @@ export async function removePhoto(db: D1Database, photoId: number): Promise<{ pr
   return { product_id: row.product_id };
 }
 
+export async function setPhotoColor(db: D1Database, photoId: number, color: string): Promise<{ product_id: number; color: string }> {
+  const row = await db.prepare('SELECT ph.product_id, p.colors FROM photos ph JOIN products p ON p.id = ph.product_id WHERE ph.id = ?').bind(photoId).first<{ product_id: number; colors: string }>();
+  if (!row) throw new OwnerProblem(`There is no photo with id ${photoId}.`);
+  const colors = JSON.parse(row.colors || '[]') as string[];
+  const wanted = color.trim();
+  const match = wanted ? colors.find((c) => c.toLowerCase() === wanted.toLowerCase()) : '';
+  if (match === undefined) throw new OwnerProblem(colors.length ? `"${wanted}" isn't one of this purse's colors (${colors.join(', ')}).` : 'This purse has no colors yet. Add its colors first.');
+  await db.prepare('UPDATE photos SET color = ? WHERE id = ?').bind(match, photoId).run();
+  return { product_id: row.product_id, color: match };
+}
+
 export async function coverPhoto(db: D1Database, photoId: number): Promise<void> {
   const row = await db.prepare('SELECT product_id FROM photos WHERE id = ?').bind(photoId).first<{ product_id: number }>();
   if (!row) throw new OwnerProblem(`There is no photo with id ${photoId}.`);

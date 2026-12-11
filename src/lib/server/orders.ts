@@ -2,6 +2,7 @@ import type { Settings } from '$lib/settings';
 import { moneyShort } from '$lib/money';
 import { bagKey, lineName, subtotal, type Bag, type BagLine } from './bag';
 import { cleanTracking } from '$lib/tracking';
+import { photoForColor } from '$lib/photos';
 import { activateStatement, releaseStatements } from './giftCards';
 
 import { nextStatuses, type OrderStatus } from '$lib/orderStatus';
@@ -121,7 +122,7 @@ export async function createOrder(
     ...lines.map((l) =>
       db
         .prepare('INSERT INTO order_items (order_id, product_id, name, color, photo_key, unit_price_cents, quantity, line_total_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(created.id, l.product.id, lineName(l.product.name, l.color), l.color, l.product.photos[0]?.key ?? null, l.unit, l.qty, l.line),
+        .bind(created.id, l.product.id, lineName(l.product.name, l.color), l.color, photoForColor(l.product.photos, l.color)?.key ?? null, l.unit, l.qty, l.line),
     ),
   ]);
   const order = await findOrder(db, number, accessKey);

@@ -2,6 +2,7 @@
   import Summary from '$lib/components/Summary.svelte';
   import { fullAddress, leadTime } from '$lib/settings';
   import { money } from '$lib/money';
+  import { photoForColor } from '$lib/photos';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -139,7 +140,7 @@
         <p class="smallnote">Returns, pickup and privacy: see our <a href="/policies" style="text-decoration:underline">store policies</a>.</p>
       </form>
       <Summary
-        lines={data.lines.map((l) => ({ name: l.color ? `${l.product.name} (${l.color})` : l.product.name, photo: l.product.photos[0]?.key ?? null, qty: l.qty, line: l.line }))}
+        lines={data.lines.map((l) => ({ name: l.color ? `${l.product.name} (${l.color})` : l.product.name, photo: photoForColor(l.product.photos, l.color)?.key ?? null, qty: l.qty, line: l.line }))}
         total={data.subtotal}
         resizing={data.resizing}
         {shipping}

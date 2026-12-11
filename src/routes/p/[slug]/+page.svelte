@@ -71,7 +71,16 @@
             {#if p.colors.length > 0}
               <div class="colorpick">
                 <label for="color">Color</label>
-                <select id="color" name="color" required aria-invalid={data.pickColor ? 'true' : undefined} aria-describedby={data.pickColor ? 'color-needed' : undefined}>
+                <select
+                  id="color"
+                  name="color"
+                  onchange={(e) => {
+                    const want = e.currentTarget.value.toLowerCase();
+                    const at = p.photos.findIndex((ph) => ph.color.toLowerCase() === want);
+                    if (at >= 0) current = at;
+                    else if (p.photos[current]?.color) current = 0;
+                  }}
+                  required aria-invalid={data.pickColor ? 'true' : undefined} aria-describedby={data.pickColor ? 'color-needed' : undefined}>
                   <option value="" selected disabled>Choose a color</option>
                   {#each p.colors as c (c)}<option value={c}>{c}</option>{/each}
                 </select>

@@ -2,7 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { asChanges, colorList, readFields, readUploads, type PurseFields } from '$lib/server/admin/purseForm';
 import type { Product } from '$lib/server/catalog';
 import { tracked, undoFromForm } from '$lib/server/admin/tracked';
-import { changePurse, cleanColors, movePhoto, OwnerProblem, photoOrder, planMove, purse, removePhoto, storePictures, styles } from '$lib/server/owner/purses';
+import { changePurse, cleanColors, movePhoto, setPhotoColor, OwnerProblem, photoOrder, planMove, purse, removePhoto, storePictures, styles } from '$lib/server/owner/purses';
 import { ownerOnly } from '$lib/server/owner/sessions';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -103,6 +103,21 @@ export const actions: Actions = {
     const plan = planMove(await photoOrder(locals.db, id), photo, to);
     const { change_id } = await tracked(locals.db, { purses: [id] }, () => movePhoto(locals.db, plan), () => `Changed the photo order of "${name}"`);
     return { done: 'Photo moved.', change_id };
+  },
+  photoColor: async ({ locals, params, request }) => {
+    ownerOnly(locals);
+    const id = purseId(params.id);
+    const form = await request.formData();
+    const photo = Number(form.get('photo_id'));
+    if (!(await owned(locals.db, id, photo))) return fail(404, { problems: ['That photo isn’t on this purse.'] });
+    const { name } = await purse(locals.db, id);
+    try {
+      const { change_id, result: { color } } = await tracked(locals.db, { purses: [id] }, () => setPhotoColor(locals.db, photo, String(form.get('color') ?? '')), (r) => (r.color ? `Set a photo of "${name}" to show ${r.color}` : `Took the color off a photo of "${name}"`));
+      return { done: color ? `This photo now shows when a shopper picks ${color}.` : 'This photo no longer goes with a color.', change_id };
+    } catch (e) {
+      if (e instanceof OwnerProblem) return fail(422, { problems: [e.message] });
+      throw e;
+    }
   },
   undo: async ({ locals, request }) => {
     ownerOnly(locals);
