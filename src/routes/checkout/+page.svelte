@@ -2,7 +2,9 @@
   import Summary from '$lib/components/Summary.svelte';
   import { fullAddress, leadTime } from '$lib/settings';
   import { money } from '$lib/money';
-  import { photoForColor } from '$lib/photos';
+  import { photoForColor, photoSrc } from '$lib/photos';
+  import { ratePercent } from '$lib/taxRate';
+  import { US_STATES } from '$lib/usStates';
   import type { ActionData, PageData } from './$types';
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -10,10 +12,29 @@
   const lead = $derived(leadTime(s));
   const v = $derived(form?.customer);
   const e = $derived(form?.errors ?? {});
+  const review = $derived(form?.review ?? null);
+  const wrong = $derived(new Set([...Object.keys(e), ...(form?.shipInvalid ?? [])]));
+  const bad = (name: string): 'true' | 'false' => (wrong.has(name) ? 'true' : 'false');
   const canShip = $derived(data.shipping !== null);
   let picked = $state<'pickup' | 'ship' | null>(null);
   const how = $derived(picked ?? (form?.customer?.fulfillment === 'ship' || !data.pickup ? 'ship' : 'pickup'));
   const shipping = $derived(how === 'ship' && data.shipping !== null ? data.shipping : null);
+  const shipPrice = $derived(
+    `${data.shipping ? money(data.shipping) : 'Free shipping'}${s.fulfillment.free_shipping_over > 0 && data.shipping ? ` · Free on orders of ${money(Math.round(s.fulfillment.free_shipping_over * 100))} or more` : ''}`,
+  );
+  let top: HTMLElement | undefined = $state();
+
+  $effect(() => {
+    if (!form || !top) return;
+    const first = top.querySelector<HTMLElement>('form [aria-invalid="true"]') ?? top.querySelector<HTMLElement>('[role="alert"], .review h3');
+    if (!first) return;
+    if (first.matches('input, select, textarea')) first.focus({ preventScroll: true });
+    else {
+      first.tabIndex = -1;
+      first.focus({ preventScroll: true });
+    }
+    first.scrollIntoView({ block: 'center' });
+  });
 </script>
 
 <svelte:head>
@@ -21,59 +42,89 @@
   <meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-<div class="page">
+<div class="page" bind:this={top}>
   <div class="wrap">
     <div class="head" style="margin-bottom:18px"><h2>Check <span class="script pk">out</span></h2></div>
     {#each data.notes as n}<div class="notice" role="status">{n}</div>{/each}
-    {#if form && 'payProblem' in form}<div class="notice sorry" role="alert">{form.payProblem}</div>
-    {:else if form?.errors}<div class="notice sorry" role="alert">Please check the highlighted fields below.</div>{/if}
+    {#if form?.payProblem}<div class="notice sorry" role="alert">{form.payProblem}</div>
+    {:else if wrong.size}<div class="notice sorry" role="alert">Please check the highlighted {wrong.size === 1 ? 'field' : 'fields'} below.</div>{/if}
+    {#if review && v}
+      <form class="panel review" method="post">
+        <h3>Please check your order</h3>
+        {#if review.changed}<div class="notice" role="alert">The total changed since you last looked. Please check it again.</div>{/if}
+        <ul class="oitems">
+          {#each data.lines as l (l.key)}
+            {@const photo = photoForColor(l.product.photos, l.color)}
+            <li>
+              {#if photo}<img src={photoSrc(photo.key, 'thumb', data.resizing)} alt="" />{:else}<span></span>{/if}<span>{l.product.name}{l.color ? ` (${l.color})` : ''}{#if l.qty > 1}&nbsp;× {l.qty}{/if}</span><span>{money(l.line)}</span>
+            </li>
+          {/each}
+        </ul>
+        <div class="sumrow"><span>Subtotal</span><span>{money(review.subtotal_cents)}</span></div>
+        {#if review.ship}
+          <div class="sumrow"><span>Shipping</span><span>{review.shipping_cents > 0 ? money(review.shipping_cents) : 'Free'}</span></div>
+        {:else}
+          <div class="sumrow"><span>Store pickup</span><span>Free</span></div>
+        {/if}
+        {#if review.tax_cents > 0}
+          <div class="sumrow"><span>Sales tax ({ratePercent(review.tax_rate)})</span><span>{money(review.tax_cents)}</span></div>
+        {:else if review.out_of_state}
+          <div class="sumrow"><span>Sales tax <small>(outside Arkansas)</small></span><span>{money(0)}</span></div>
+        {/if}
+        <div class="sumrow minus"><span>Gift card <small>{review.gift_code}</small></span><span>−{money(review.gift_cents)}</span></div>
+        <div class="sumrow total"><span>Left to pay</span><span>{money(review.due_cents)}</span></div>
+        <p class="smallnote">
+          {review.due_cents === 0 ? 'Your gift card covers all of it.' : `Your gift card takes off ${money(review.gift_cents)}. You pay the other ${money(review.due_cents)} by card on the next page.`}
+          {review.card_left_cents > 0 ? `After this order the gift card still has ${money(review.card_left_cents)} on it.` : 'This uses up the gift card.'}
+        </p>
+        <div class="reviewwho">
+          <p><b>{review.ship ? 'Ship to' : 'Pick up at the store'}</b><br />{v.customer_name}<br />{#if review.ship}<span style="white-space:pre-line">{review.ship_address}</span>{:else}{fullAddress(s)}{/if}</p>
+          <p><b>We’ll reach you at</b><br />{v.email}<br />{v.phone}</p>
+        </div>
+        {#each Object.entries(v) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
+        <input type="hidden" name="reviewed_due" value={review.due_cents} />
+        <button class="btn btn-hot" type="submit" name="confirm" value="1" style="font-size:18px;min-height:56px;width:100%">{review.due_cents === 0 ? 'Place order' : 'Continue to payment'}</button>
+        <button class="btn btn-line" type="submit" name="edit" value="1" style="width:100%;margin-top:10px">Go back and change something</button>
+        {#if review.due_cents === 0}<p class="smallnote" style="text-align:center">Nothing is taken from the gift card until you tap Place order.</p>{/if}
+      </form>
+    {:else}
     <div class="bagpage">
       <form class="panel co" method="post" novalidate>
-        <fieldset>
-          <legend>How do you want to get it?</legend>
-          {#if data.pickup}
-          <label class="opt"
-            ><input type="radio" name="fulfillment" value="pickup" checked={how === 'pickup'} onchange={() => (picked = 'pickup')} /><span><b>Pick up at the store</b><small>{fullAddress(s)} · Free</small></span></label
-          >
-          {/if}
-          {#if canShip}
+        {#if data.pickup && canShip}
+          <fieldset>
+            <legend>How do you want to get it?</legend>
             <label class="opt"
-              ><input type="radio" name="fulfillment" value="ship" checked={how === 'ship'} onchange={() => (picked = 'ship')} /><span
-                ><b>Ship it to me</b><small
-                  >{data.shipping ? money(data.shipping) : 'Free shipping'}{s.fulfillment.free_shipping_over > 0 && data.shipping
-                    ? ` · Free on orders of ${money(Math.round(s.fulfillment.free_shipping_over * 100))} or more`
-                    : ''}</small
-                ></span
-              ></label
+              ><input type="radio" name="fulfillment" value="pickup" checked={how === 'pickup'} onchange={() => (picked = 'pickup')} /><span><b>Pick up at the store</b><small>{fullAddress(s)} · Free</small></span></label
             >
-          {/if}
-        </fieldset>
+            <label class="opt"><input type="radio" name="fulfillment" value="ship" checked={how === 'ship'} onchange={() => (picked = 'ship')} /><span><b>Ship it to me</b><small>{shipPrice}</small></span></label>
+          </fieldset>
+        {:else if canShip}
+          <p class="oneway"><b>Shipping</b> · {shipPrice}<input type="hidden" name="fulfillment" value="ship" /></p>
+        {:else}
+          <p class="oneway"><b>Pick up at the store</b> · Free<small>{fullAddress(s)}</small><input type="hidden" name="fulfillment" value="pickup" /></p>
+        {/if}
         {#if how === 'ship' && canShip}
           <fieldset class="shipto">
             <legend>Ship to</legend>
-            {#if e.ship_address}<span class="err" role="alert">{e.ship_address}</span>{/if}
+            {#if e.ship_address}<span class="err" id="ship_problem" role="alert">{e.ship_address}</span>{/if}
             <div class="field">
-              <label for="ship_line1">Street address</label><input id="ship_line1" name="ship_line1" autocomplete="shipping address-line1" value={v?.ship_line1 ?? ''} required />
+              <label for="ship_line1">Street address</label><input id="ship_line1" name="ship_line1" autocomplete="shipping address-line1" value={v?.ship_line1 ?? ''} required aria-invalid={bad('ship_line1')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
             </div>
             <div class="field">
               <label for="ship_line2">Apartment, suite (optional)</label><input id="ship_line2" name="ship_line2" autocomplete="shipping address-line2" value={v?.ship_line2 ?? ''} />
             </div>
-            <div class="field">
-              <label for="ship_city">City</label><input id="ship_city" name="ship_city" autocomplete="shipping address-level2" value={v?.ship_city ?? ''} required />
-            </div>
-            <div class="field">
-              <label for="ship_state">State</label><input
-                id="ship_state"
-                name="ship_state"
-                autocomplete="shipping address-level1"
-                maxlength="2"
-                placeholder="AR"
-                value={v?.ship_state ?? ''}
-                required
-              />
-            </div>
-            <div class="field">
-              <label for="ship_zip">ZIP code</label><input id="ship_zip" name="ship_zip" autocomplete="shipping postal-code" inputmode="numeric" maxlength="10" value={v?.ship_zip ?? ''} required />
+            <div class="csz">
+              <div class="field">
+                <label for="ship_city">City</label><input id="ship_city" name="ship_city" autocomplete="shipping address-level2" value={v?.ship_city ?? ''} required aria-invalid={bad('ship_city')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
+              </div>
+              <div class="field">
+                <label for="ship_state">State</label><select id="ship_state" name="ship_state" autocomplete="shipping address-level1" required aria-invalid={bad('ship_state')} aria-describedby={e.ship_address ? 'ship_problem' : undefined}>
+                  {#each US_STATES as [code, name] (code)}<option value={code} selected={code === (v?.ship_state || 'AR')}>{name}</option>{/each}
+                </select>
+              </div>
+              <div class="field">
+                <label for="ship_zip">ZIP code</label><input id="ship_zip" name="ship_zip" autocomplete="shipping postal-code" inputmode="numeric" maxlength="10" value={v?.ship_zip ?? ''} required aria-invalid={bad('ship_zip')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
+              </div>
             </div>
             {#if s.fulfillment.shipping_note}<p class="hint">{s.fulfillment.shipping_note}</p>{/if}
           </fieldset>
@@ -124,9 +175,10 @@
               autocapitalize="characters"
               spellcheck="false"
               placeholder="GIFT-XXXX-XXXX-XXXX"
-              value={v && 'gift_code' in v ? v.gift_code : ''}
+              value={v?.gift_code ?? ''}
               aria-invalid={e.gift_code ? 'true' : 'false'}
-            /><span class="hint">The gift card balance comes off your total. Any balance left stays on the card.</span>{#if e.gift_code}<span class="err" role="alert">{e.gift_code}</span>{/if}
+              aria-describedby={e.gift_code ? 'gift_problem' : undefined}
+            /><span class="hint">The gift card balance comes off your total. Any balance left stays on the card. You’ll see the numbers before anything is taken.</span>{#if e.gift_code}<span class="err" id="gift_problem" role="alert">{e.gift_code}</span>{/if}
           </div>
         {/if}
         {#if s.catalog.made_to_order}
@@ -137,7 +189,7 @@
           </p>
         {/if}
         <button class="btn btn-hot" type="submit" style="font-size:18px;min-height:56px">Continue to payment</button>
-        <p class="smallnote">Returns, pickup and privacy: see our <a href="/policies" style="text-decoration:underline">store policies</a>.</p>
+        <p class="smallnote">{data.pickup ? 'Returns, pickup and privacy' : 'Returns, shipping and privacy'}: see our <a href="/policies" style="text-decoration:underline">store policies</a>.</p>
       </form>
       <Summary
         lines={data.lines.map((l) => ({ name: l.color ? `${l.product.name} (${l.color})` : l.product.name, photo: photoForColor(l.product.photos, l.color)?.key ?? null, qty: l.qty, line: l.line }))}
@@ -147,5 +199,6 @@
         taxLater={data.settings.fulfillment.collect_sales_tax}
       />
     </div>
+    {/if}
   </div>
 </div>

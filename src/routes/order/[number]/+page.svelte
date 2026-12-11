@@ -5,6 +5,7 @@
   import { photoSrc } from '$lib/photos';
   import { fullAddress, leadTime } from '$lib/settings';
   import { trackingInfo } from '$lib/tracking';
+  import { shippedOutsideArkansas } from '$lib/usStates';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -15,17 +16,23 @@
   const lead = $derived(leadTime(s));
   const track = $derived(o.ship && o.status === 'picked_up' ? trackingInfo(o.tracking) : null);
   const statusLabel: Record<string, string> = {
-    paid: 'Paid. We’re ordering it for you.',
+    paid: 'Paid. We’re getting it ready for you.',
     ordered: 'Ordered. We’ll let you know when it’s in.',
     ready: 'Ready for pickup',
     picked_up: 'Picked up',
   };
   const shipLabel: Record<string, string> = {
-    paid: 'Paid. We’re ordering it for you.',
+    paid: 'Paid. We’re getting it ready for you.',
     ordered: 'Ordered. It’s on its way to your door soon.',
     ready: 'Getting it ready to ship.',
     picked_up: 'Shipped',
   };
+  let copied = $state(false);
+  async function copyCode(code: string) {
+    await navigator.clipboard.writeText(code);
+    copied = true;
+    setTimeout(() => (copied = false), 2500);
+  }
 </script>
 
 <svelte:head>
@@ -39,7 +46,8 @@
       {#if paid}
         <div class="check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check" /></svg></div>
         <h2>Thank <span class="script pk">you!</span></h2>
-        <p>Your order <b>{o.number}</b> is in. Thank you!</p>
+        {#if o.kind === 'gift_card'}<p>Your gift card is ready. Your receipt number is <b>{o.number}</b>.</p>
+        {:else}<p>Your order <b>{o.number}</b> is in. Thank you!</p>{/if}
         {#if o.is_test}<p class="notice">This was a <b>test</b> order. No money was taken.</p>{/if}
         {#if o.kind === 'gift_card'}
           {#if data.giftCard}
@@ -49,10 +57,12 @@
               {#if data.giftCard.to_name}<p style="margin:4px 0">For {data.giftCard.to_name}</p>{/if}
               {#if data.giftCard.message}<p style="margin:4px 0;font-style:italic">“{data.giftCard.message}”</p>{/if}
               <p class="code">{data.giftCard.code}</p>
+              {#if !data.giftCard.void}<button class="btn btn-line copycode" type="button" onclick={() => copyCode(data.giftCard!.code)}>{copied ? 'Copied' : 'Copy code'}</button><span class="visually-hidden" role="status">{copied ? 'Gift card code copied.' : ''}</span>{/if}
               <p class="smallnote" style="margin:0">Use this code at checkout on {publicHost}. Balance left: {money(data.giftCard.balance_cents)}</p>
             </div>
             {#if data.giftCard.void}<p class="notice sorry">This gift card has been voided. Please call the store.</p>
-            {:else}<p>Print this page, or copy the code and text or email it to them.</p>{/if}
+            {:else if data.giftCard.balance_cents > 0}<p>Print this page, or copy the code and text or email it to them.</p>
+            {:else}<p>This gift card has been used up.</p>{/if}
           {:else}
             <p>Your gift card is being made. <a href={`?key=${o.access_key}`}>Refresh this page</a> in a moment.</p>
           {/if}
@@ -79,7 +89,8 @@
         {/each}
       </ul>
       {#if o.ship}<div class="sumrow"><span>Shipping</span><span>{o.shipping_cents > 0 ? money(o.shipping_cents) : 'Free'}</span></div>{/if}
-      {#if o.tax_cents > 0}<div class="sumrow"><span>Sales tax ({ratePercent(o.tax_rate)})</span><span>{money(o.tax_cents)}</span></div>{/if}
+      {#if o.tax_cents > 0}<div class="sumrow"><span>Sales tax ({ratePercent(o.tax_rate)})</span><span>{money(o.tax_cents)}</span></div>
+      {:else if shippedOutsideArkansas(o, s.fulfillment.collect_sales_tax)}<div class="sumrow"><span>Sales tax <small>(outside Arkansas)</small></span><span>{money(0)}</span></div>{/if}
       {#if o.gift_card_cents > 0}<div class="sumrow"><span>Gift card</span><span>−{money(o.gift_card_cents)}</span></div>{/if}
       <div class="sumrow total"><span>{o.gift_card_cents > 0 ? 'Total after gift card' : 'Total'}</span><span>{money(o.total_cents)}</span></div>
       {#if paid && o.ship && o.kind !== 'gift_card'}

@@ -1,10 +1,13 @@
 import type { StoreEnv } from './mcp/env';
 import { ratePercent } from '$lib/taxRate';
-import { findOrderById, markPaid, type Order } from './orders';
+import { money } from '$lib/money';
+import { findOrderById, markPaid, moveOrder, ownerOrder, type Order } from './orders';
+import { orderEmailsOff, senderAddress, type MailEnv, type Mailer } from './orderEmail';
+import { loadSettings } from './settings';
 
 export const SQUARE_VERSION = '2025-01-23';
 
-type SquareEnv = Pick<StoreEnv, 'SQUARE_ENVIRONMENT' | 'SQUARE_ACCESS_TOKEN' | 'SQUARE_LOCATION_ID' | 'SQUARE_WEBHOOK_SIGNATURE_KEY'>;
+export type SquareEnv = Pick<StoreEnv, 'SQUARE_ENVIRONMENT' | 'SQUARE_ACCESS_TOKEN' | 'SQUARE_LOCATION_ID' | 'SQUARE_WEBHOOK_SIGNATURE_KEY'>;
 
 export function squareLive(env: Pick<StoreEnv, 'SQUARE_ENVIRONMENT'>): boolean {
   return env.SQUARE_ENVIRONMENT?.trim().toLowerCase() === 'production';
@@ -99,6 +102,51 @@ export async function deletePaymentLink(env: SquareEnv, linkId: string): Promise
   }
 }
 
+export async function cancelOrderAndLink(env: SquareEnv, db: D1Database, number: string, reason = ''): Promise<Order> {
+  const before = await ownerOrder(db, number);
+  if (before?.status === 'pending_payment' && before.payment_driver === 'square' && before.provider_link_id && env.SQUARE_ACCESS_TOKEN?.trim()) {
+    try {
+      await deletePaymentLink(env, before.provider_link_id);
+    } catch (e) {
+      console.error(`Could not close the Square payment link for order ${before.number}; cancelling it anyway`, e instanceof Error ? e.message : e);
+    }
+  }
+  return moveOrder(db, number, 'cancelled', reason);
+}
+
+export function paidAfterCancel(o: Pick<Order, 'status' | 'paid_at' | 'payment_reference'>): boolean {
+  return o.status === 'cancelled' && !o.paid_at && !!o.payment_reference;
+}
+
+async function notePaidAfterCancel(db: D1Database, order: Order, paymentId: string): Promise<boolean> {
+  const res = await db.prepare("UPDATE orders SET payment_reference = ? WHERE id = ? AND status = 'cancelled' AND payment_reference IS NULL").bind(paymentId, order.id).run();
+  return res.meta.changes === 1;
+}
+
+export async function tellOwnerPaidAfterCancel(db: D1Database, env: Partial<MailEnv>, order: Order, amountCents: number): Promise<string> {
+  try {
+    if (!env.PUBLIC_URL) return 'no email about it: the store address is not set';
+    const mail = env as MailEnv;
+    const s = await loadSettings(db);
+    const off = orderEmailsOff(mail, s);
+    if (off) return `no email about it: ${off}`;
+    const text = [
+      `${order.customer_name} paid ${money(amountCents)} in Square for order ${order.number}, but that order was already cancelled.`,
+      '',
+      'The store kept the order cancelled. Please refund the payment in your Square app (or call the customer if you would rather fill the order).',
+      '',
+      `Phone: ${order.phone}`,
+      `Email: ${order.email}`,
+      '',
+      `See it in your store manager: ${new URL(mail.PUBLIC_URL).origin}/admin?show=cancelled`,
+    ].join('\n');
+    await (mail.EMAIL as Mailer).send({ to: s.store.notify_emails, from: senderAddress(mail, s)!, subject: `Refund needed: cancelled order ${order.number} was paid · ${s.store.name}`, text });
+    return 'owner emailed';
+  } catch (e) {
+    return `email about it failed: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+
 export async function squareReference(env: SquareEnv, providerOrderId: string): Promise<string | null> {
   const { order } = await square<{ order: { reference_id?: string; location_id?: string } }>(env, `/v2/orders/${encodeURIComponent(providerOrderId)}`);
   return order.location_id === env.SQUARE_LOCATION_ID?.trim() ? (order.reference_id ?? null) : null;
@@ -146,7 +194,9 @@ export type ReferenceOf = (providerOrderId: string) => Promise<string | null>;
 
 export type OnPaid = (order: Order) => Promise<string>;
 
-export async function applySquareEvent(db: D1Database, event: SquareEvent, referenceOf?: ReferenceOf, onPaid?: OnPaid): Promise<string> {
+export type OnPaidAfterCancel = (order: Order, amountCents: number) => Promise<string>;
+
+export async function applySquareEvent(db: D1Database, event: SquareEvent, referenceOf?: ReferenceOf, onPaid?: OnPaid, onPaidAfterCancel?: OnPaidAfterCancel): Promise<string> {
   const payment = event.data?.object?.payment;
   if (event.type?.startsWith('payment.') && payment) {
     if (payment.status !== 'COMPLETED') return `payment ${payment.id} is ${payment.status}`;
@@ -157,7 +207,12 @@ export async function applySquareEvent(db: D1Database, event: SquareEvent, refer
     }
     if (!order) return `payment ${payment.id} is not for this store`;
     if ((payment.amount_money?.amount ?? 0) < order.total_cents) return `payment ${payment.id} is less than order ${order.number}`;
-    if (!(await markPaid(db, order, payment.id))) return order.status === 'cancelled' ? `PAID AFTER CANCEL: payment ${payment.id} came in for cancelled order ${order.number}; refund it in Square` : `order ${order.number} was already ${order.status}`;
+    if (!(await markPaid(db, order, payment.id))) {
+      if (order.status !== 'cancelled' || order.paid_at) return `order ${order.number} was already ${order.status}`;
+      const first = await notePaidAfterCancel(db, order, payment.id);
+      const told = first && onPaidAfterCancel ? `; ${await onPaidAfterCancel(order, payment.amount_money?.amount ?? order.total_cents)}` : '';
+      return `PAID AFTER CANCEL: payment ${payment.id} came in for cancelled order ${order.number}; refund it in Square${told}`;
+    }
     return onPaid ? `order ${order.number} paid; ${await onPaid(order)}` : `order ${order.number} paid`;
   }
   const refund = event.data?.object?.refund;
@@ -166,19 +221,27 @@ export async function applySquareEvent(db: D1Database, event: SquareEvent, refer
     const order = await orderFor(db, refund.order_id, refund.payment_id);
     if (!order) return `refund ${refund.id} is not for this store`;
     const amount = refund.amount_money?.amount ?? 0;
-    await db.batch([
+    const [lowered, , , voided] = await db.batch([
+      db
+        .prepare(
+          `UPDATE gift_cards SET balance_cents = MAX(0, balance_cents - ?)
+           WHERE order_id = ? AND status != 'void' AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND kind = 'gift_card') AND NOT EXISTS (SELECT 1 FROM payment_refunds WHERE refund_id = ?)`,
+        )
+        .bind(amount, order.id, order.id, refund.id),
       db.prepare('INSERT OR IGNORE INTO payment_refunds (refund_id, order_id, amount_cents) VALUES (?, ?, ?)').bind(refund.id, order.id, amount),
       db.prepare('UPDATE orders SET refunded_cents = (SELECT COALESCE(SUM(amount_cents), 0) FROM payment_refunds WHERE order_id = ?) WHERE id = ?').bind(order.id, order.id),
       db
-        .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void' AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND kind = 'gift_card')")
+        .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void' AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND kind = 'gift_card' AND refunded_cents >= total_cents)")
         .bind(`Refunded in Square (order ${order.number}).`, order.id, order.id),
     ]);
-    return `order ${order.number} refund ${refund.id} recorded`;
+    const card = voided.meta.changes > 0 ? '; its gift card was voided' : lowered.meta.changes > 0 ? `; its gift card balance was lowered by up to ${money(amount)} (a partial refund, so the card still works)` : '';
+    const gift = order.kind === 'goods' && order.gift_card_cents > 0 && order.status !== 'cancelled' ? `; NOTE: ${money(order.gift_card_cents)} of this order was paid with a gift card, and a Square refund does not put that back on the card (cancelling the order does)` : '';
+    return `order ${order.number} refund ${refund.id} recorded${card}${gift}`;
   }
   return `ignored ${event.type ?? 'unknown event'}`;
 }
 
-export async function receiveSquareWebhook(db: D1Database, env: SquareEnv, request: Request, onPaid?: OnPaid): Promise<{ status: number; did: string }> {
+export async function receiveSquareWebhook(db: D1Database, env: SquareEnv & Partial<MailEnv>, request: Request, onPaid?: OnPaid): Promise<{ status: number; did: string }> {
   const signatureKey = env.SQUARE_WEBHOOK_SIGNATURE_KEY?.trim();
   if (!signatureKey) return { status: 503, did: 'Square is not connected.' };
   const url = new URL(request.url);
@@ -192,7 +255,7 @@ export async function receiveSquareWebhook(db: D1Database, env: SquareEnv, reque
   }
   const referenceOf = env.SQUARE_ACCESS_TOKEN?.trim() ? (id: string) => squareReference(env, id) : undefined;
   try {
-    return { status: 200, did: await applySquareEvent(db, event, referenceOf, onPaid) };
+    return { status: 200, did: await applySquareEvent(db, event, referenceOf, onPaid, (order, amountCents) => tellOwnerPaidAfterCancel(db, env, order, amountCents)) };
   } catch (e) {
     if (e instanceof SquareError || e instanceof TypeError) return { status: 503, did: `Could not ask Square about it yet, Square will send it again: ${e.message}` };
     throw e;

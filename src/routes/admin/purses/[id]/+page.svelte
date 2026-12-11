@@ -53,19 +53,7 @@
     {#each p.photos as ph, i (ph.id)}
       <li>
         <img src={photoSrc(ph.key, 'thumb', false)} alt="" loading="lazy" />
-        <span class="grow">{i === 0 ? 'Cover' : `Photo ${i + 1}`}
-          {#if p.colors.length > 0}
-            <form method="post" action="?/photoColor" class="photocolor" use:enhance={keep}>
-              <input type="hidden" name="photo_id" value={ph.id} />
-              <label class="visually-hidden" for="pc-{ph.id}">Color this photo shows</label>
-              <select id="pc-{ph.id}" name="color" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
-                <option value="" selected={!ph.color}>Any color</option>
-                {#each p.colors as c (c)}<option value={c} selected={ph.color.toLowerCase() === c.toLowerCase()}>Shows {c}</option>{/each}
-              </select>
-              <noscript><button class="sbtn" type="submit">Save</button></noscript>
-            </form>
-          {/if}
-        </span>
+        <span class="grow pname">{i === 0 ? 'Cover' : `Photo ${i + 1}`}</span>
         <form method="post" action="?/movePhoto" class="mover" use:enhance={keep}>
           <input type="hidden" name="photo_id" value={ph.id} />
           <button class="arrow" name="to" value={p.photos[i - 1]?.id ?? ''} type="submit" disabled={i === 0} aria-label="Move photo {i + 1} up">▲</button>
@@ -81,6 +69,17 @@
         >
           <input type="hidden" name="photo_id" value={ph.id} /><button class="sbtn warn" type="submit">Remove</button>
         </form>
+        {#if p.colors.length > 0}
+          <form method="post" action="?/photoColor" class="photocolor" use:enhance={keep}>
+            <input type="hidden" name="photo_id" value={ph.id} />
+            <label class="visually-hidden" for="pc-{ph.id}">Color this photo shows</label>
+            <select id="pc-{ph.id}" name="color" onchange={(e) => e.currentTarget.form?.requestSubmit()}>
+              <option value="" selected={!ph.color}>Shows: every color</option>
+              {#each p.colors as c (c)}<option value={c} selected={ph.color.toLowerCase() === c.toLowerCase()}>Shows: {c}</option>{/each}
+            </select>
+            <noscript><button class="sbtn" type="submit">Save</button></noscript>
+          </form>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -110,7 +109,7 @@
 
 <section class="apanel details-card" aria-labelledby="details-head">
 <h2 id="details-head">Details</h2>
-{#key [p.name, p.price_cents, p.sale_price_cents, p.description, p.category_slug, p.status, p.sold_out].join('|')}
+{#key [p.name, p.price_cents, p.sale_price_cents, p.description, p.category_slug, p.status, p.sold_out, ...p.colors].join('|')}
   <PurseForm {values} styles={data.styles} submit="Save changes" isNew={false} />
 {/key}
 </section>

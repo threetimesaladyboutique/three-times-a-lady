@@ -8,6 +8,8 @@
   const f = $derived(s.fulfillment);
   const lead = $derived(leadTime(s));
   const taxes = $derived(s.policies.taxes.trim());
+  const saysTheSame = (para: string) => /sales tax/i.test(para) && /(added|charged|collected|figured|based)/i.test(para) && !/\d/.test(para) && para.length < 220;
+  const ownerTaxNote = $derived(taxes.split(/\n+/).filter((para) => para.trim() && !(s.fulfillment.collect_sales_tax && saysTheSame(para))));
 </script>
 
 <svelte:head>
@@ -36,12 +38,12 @@
     <div class="panel policy" id="taxes">
       <h3>Sales tax</h3>
       {#if s.fulfillment.collect_sales_tax}
-        <p>Arkansas sales tax is added when you pay. It is figured from the address we ship to: the state rate plus that county’s and city’s rates.{#if pickupOffered(s)}{' '}Store pickup orders pay the rate at our shop.{/if}</p>
+        <p>Arkansas sales tax is added before you pay. It is figured from the address we ship to: the state rate plus that county’s and city’s rates.{#if pickupOffered(s)}{' '}Store pickup orders pay the rate at our shop.{/if}</p>
         <p>Orders shipped outside Arkansas have no sales tax added.</p>
       {/if}
-      {#if taxes}
-        {#each taxes.split(/\n+/) as para}<p>{para}</p>{/each}
-      {:else if !s.fulfillment.collect_sales_tax}
+      {#if ownerTaxNote.length}
+        {#each ownerTaxNote as para}<p>{para}</p>{/each}
+      {:else if !s.fulfillment.collect_sales_tax && !taxes}
         <p>Questions about sales tax on your order? {#if s.store.phone}Call the store at <a href={telHref(s)}>{s.store.phone}</a> and we will help.{:else}Ask at the store and we will help.{/if}</p>
       {/if}
     </div>

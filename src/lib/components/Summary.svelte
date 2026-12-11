@@ -22,6 +22,6 @@
   {:else}
     <div class="sumrow"><span>Shipping</span><span>{shipping > 0 ? money(shipping) : 'Free'}</span></div>
   {/if}
-  {#if taxLater}<div class="sumrow"><span>Sales tax <small>(Arkansas addresses)</small></span><span>Next page</span></div>{/if}
+  {#if taxLater}<div class="sumrow later"><span>Sales tax</span><span>{shipping === null ? 'Added on the next step' : 'Figured from your address'}</span></div>{/if}
   <div class="sumrow total"><span>{taxLater ? 'Total before tax' : 'Total'}</span><span>{money(total + (shipping ?? 0))}</span></div>
 </div>

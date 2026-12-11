@@ -11,6 +11,7 @@
     ['/admin/purses/new', 'Add a purse'],
     ['/admin/purses', 'Purses'],
     ['/admin/styles', 'Styles'],
+    ['/admin/gift-cards', 'Gift cards'],
     ['/admin/store', 'Store info'],
     ['/admin/page', 'Page editor'],
     ['/admin/changes', 'Recent changes'],

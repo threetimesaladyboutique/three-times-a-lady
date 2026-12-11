@@ -41,12 +41,10 @@
             {/each}
             <label class="amt"><input type="radio" name="amount" value="other" checked={amount === 'other'} onchange={() => (picked = 'other')} /><span>Other</span></label>
           </div>
-          {#if amount === 'other'}
-            <div class="field">
-              <label for="other_amount">Amount in dollars ({moneyShort(data.min)} to {moneyShort(data.max)})</label><input id="other_amount" name="other_amount" inputmode="decimal" value={v?.other_amount ?? ''} placeholder="40" />
-            </div>
-          {/if}
-          {#if e.amount}<span class="err" role="alert">{e.amount}</span>{/if}
+          <div class="field otheramt">
+            <label for="other_amount">Amount in dollars ({moneyShort(data.min)} to {moneyShort(data.max)})</label><input id="other_amount" name="other_amount" inputmode="decimal" value={v?.other_amount ?? ''} placeholder="40" aria-invalid={e.amount && amount === 'other' ? 'true' : 'false'} aria-describedby={e.amount ? 'amount_problem' : undefined} />
+          </div>
+          {#if e.amount}<span class="err" id="amount_problem" role="alert">{e.amount}</span>{/if}
         </fieldset>
         <div class="field"><label for="to_name">Who is it for? (optional)</label><input id="to_name" name="to_name" maxlength="80" value={v?.to_name ?? ''} /></div>
         <div class="field"><label for="message">A note to go with it (optional)</label><textarea id="message" name="message" rows="2" maxlength="300">{v?.message ?? ''}</textarea></div>
@@ -64,8 +62,7 @@
       </form>
       <form class="panel gift" method="post" action="?/balance" use:enhance>
         <h3>Check a balance</h3>
-        <div class="field"><label for="code">Gift card code</label><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="GIFT-XXXX-XXXX-XXXX" value={form && 'balanceFor' in form ? form.balanceFor : ''} /></div>
-        {#if form && 'balanceProblem' in form}<span class="err" role="alert">{form.balanceProblem}</span>{/if}
+        <div class="field"><label for="code">Gift card code</label><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="GIFT-XXXX-XXXX-XXXX" value={form && 'balanceFor' in form ? form.balanceFor : ''} aria-invalid={form && 'balanceProblem' in form ? 'true' : 'false'} aria-describedby={form && 'balanceProblem' in form ? 'balance_problem' : undefined} />{#if form && 'balanceProblem' in form}<span class="err" id="balance_problem" role="alert">{form.balanceProblem}</span>{/if}</div>
         {#if form && 'balance' in form && typeof form.balance === 'number'}<p class="notice" role="status">{form.balanceFor} has <b>{money(form.balance)}</b> left.</p>{/if}
         <button class="btn btn-line" type="submit">Check balance</button>
       </form>
@@ -121,6 +118,19 @@
   }
   .amt input:focus-visible + span {
     outline: 3px solid var(--deep, #000);
+  }
+  .gift .field {
+    margin-bottom: 14px;
+  }
+  .buy fieldset:not(:has(input[value='other']:checked)) .otheramt {
+    display: none;
+  }
+  .otheramt {
+    margin-top: 10px;
+  }
+  .buy fieldset > .err {
+    display: block;
+    margin-top: 8px;
   }
   .gift h3 {
     margin: 0 0 10px;

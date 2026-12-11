@@ -1,7 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { cancelUnpaid, createGiftCardOrder, setPaymentLink, validateCustomer } from '$lib/server/orders';
 import { orderUrl, paymentDriver, paymentUrl } from '$lib/server/payments';
-import { createPaymentLink, squareLive } from '$lib/server/square';
+import { createPaymentLink } from '$lib/server/square';
+import { isTestPayment } from '$lib/server/testPayment';
 import { publicOrigin } from '$lib/server/mcp/env';
 import { findCard, giftAmountCents, pendingCardFor, GIFT_MAX_CENTS, GIFT_MIN_CENTS, GIFT_PRESETS } from '$lib/server/giftCards';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,6 +18,7 @@ export const actions: Actions = {
     const code = String((await request.formData()).get('code') ?? '')
       .trim()
       .slice(0, 40);
+    if (!code) return fail(422, { balanceFor: code, balanceProblem: 'Please type your gift card code.' });
     const card = locals.settings.store.gift_cards_on ? await findCard(locals.db, code) : null;
     if (!card || card.status === 'pending')
       return fail(422, {
@@ -65,7 +67,7 @@ export const actions: Actions = {
         payProblem: 'Card checkout is being set up right now. Please call the store, or try again later.',
       });
     }
-    let order = await createGiftCardOrder(locals.db, s, amountCents!, customer, driver, driver === 'test' || !squareLive(env));
+    let order = await createGiftCardOrder(locals.db, s, amountCents!, customer, driver, isTestPayment(env));
     await pendingCardFor(locals.db, order.id, amountCents!, order.is_test, {
       bought_by: customer.customer_name,
       bought_email: customer.email,

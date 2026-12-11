@@ -17,6 +17,9 @@
   function closeOutside(e: MouseEvent) {
     if (menuOpen && menu && !menu.contains(e.target as Node)) menuOpen = false;
   }
+  function closeWhenFocusLeaves(e: FocusEvent) {
+    if (menuOpen && e.relatedTarget instanceof Node && !menu?.contains(e.relatedTarget)) menuOpen = false;
+  }
 </script>
 
 <svelte:window onclick={closeOutside} onkeydown={(e) => e.key === 'Escape' && (menuOpen = false)} />
@@ -50,7 +53,7 @@
       >
     {/if}
     <nav aria-label="Main">
-      <details class="shopmenu" bind:this={menu} bind:open={menuOpen}>
+      <details class="shopmenu" bind:this={menu} bind:open={menuOpen} onfocusout={closeWhenFocusLeaves}>
         <summary>Shop the Store</summary>
         <div class="menupanel" role="presentation" onclick={() => (menuOpen = false)}>
           <a href="/#shop">Shop all</a>

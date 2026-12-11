@@ -1,5 +1,6 @@
 <script lang="ts">
   import { money } from '$lib/money';
+  import { shippedOutsideArkansas } from '$lib/usStates';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -21,7 +22,8 @@
         <div class="sumrow"><span>Order</span><span>{o.number}</span></div>
         {#each o.items as item}<div class="sumrow"><span>{item.name}{#if item.quantity > 1}&nbsp;× {item.quantity}{/if}</span><span>{money(item.line_total_cents)}</span></div>{/each}
         {#if o.ship}<div class="sumrow"><span>Shipping</span><span>{o.shipping_cents > 0 ? money(o.shipping_cents) : 'Free'}</span></div>{/if}
-        {#if o.tax_cents > 0}<div class="sumrow"><span>Sales tax</span><span>{money(o.tax_cents)}</span></div>{/if}
+        {#if o.tax_cents > 0}<div class="sumrow"><span>Sales tax</span><span>{money(o.tax_cents)}</span></div>
+        {:else if shippedOutsideArkansas(o, data.settings.fulfillment.collect_sales_tax)}<div class="sumrow"><span>Sales tax <small>(outside Arkansas)</small></span><span>{money(0)}</span></div>{/if}
         {#if o.gift_card_cents > 0}<div class="sumrow"><span>Gift card</span><span>−{money(o.gift_card_cents)}</span></div>{/if}
         <div class="sumrow total"><span>Total</span><span>{money(o.total_cents)}</span></div>
       </div>

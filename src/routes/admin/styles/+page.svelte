@@ -6,6 +6,8 @@
 
   let { data, form }: { data: PageData; form: ActionData } = $props();
   let adds = $state(0);
+  let typed = $state<Record<number, string>>({});
+  const changed = (s: { id: number; name: string }) => typed[s.id] !== undefined && typed[s.id].trim() !== s.name;
 </script>
 
 <div class="headrow">
@@ -37,7 +39,7 @@
 
 <section class="apanel narrow">
   <h2>Your styles</h2>
-  <p class="help">The top style shows first on your site. To change a name, type over it and press Save.</p>
+  <p class="help">The top style shows first on your site. To change a name, type over it, then press Save or Enter.</p>
   <ul class="stylelist">
     {#each data.styles as s, i (`${s.id}|${s.name}`)}
       <li>
@@ -45,10 +47,10 @@
           <input type="hidden" name="id" value={s.id} />
           <label class="grow" for="style-{s.id}">
             <span class="visually-hidden">Name of the style {s.name}</span>
-            <input id="style-{s.id}" name="name" value={s.name} required minlength="2" maxlength="40" autocapitalize="words" autocomplete="off" />
+            <input id="style-{s.id}" name="name" value={s.name} oninput={(e) => (typed[s.id] = e.currentTarget.value)} required minlength="2" maxlength="40" autocapitalize="words" autocomplete="off" />
           </label>
           <span class="used">{s.purses === 1 ? '1 purse' : `${s.purses} purses`}</span>
-          <button class="sbtn" type="submit">Save</button>
+          {#if changed(s)}<button class="sbtn hot" type="submit">Save</button>{/if}
         </form>
         <form class="mover" method="post" action="?/move" use:enhance={keep}>
           <input type="hidden" name="id" value={s.id} />

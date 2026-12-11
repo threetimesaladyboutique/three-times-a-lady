@@ -18,7 +18,7 @@
   const tabs = [
     ['open', 'To do'],
     ['pending_payment', 'Not paid'],
-    ['picked_up', 'Picked up'],
+    ['picked_up', 'Done'],
     ['cancelled', 'Cancelled'],
     ['all', 'All'],
   ] as const;
@@ -124,16 +124,20 @@
 {#snippet row(o: (typeof data.orders)[number])}
   {@const pic = o.items.find((item) => item.photo_key)?.photo_key}
   {@const track = o.ship ? trackingInfo(o.tracking) : null}
+  {@const gift = o.kind === 'gift_card'}
+  {@const giftCode = data.giftCodes[o.number]}
+  {@const fees = [o.ship ? (o.shipping_cents > 0 ? `shipping ${money(o.shipping_cents)}` : 'free shipping') : '', o.tax_cents > 0 ? `sales tax ${money(o.tax_cents)}` : '', gift ? 'nothing to ship' : ''].filter(Boolean)}
   <li class="order">
     <div class="ohead">
-      {#if pic}<img class="thumb" src={photoSrc(pic, 'thumb', false)} alt="" loading="lazy" />{:else}<span class="thumb nophoto">No photo</span>{/if}
+      {#if pic}<img class="thumb" src={photoSrc(pic, 'thumb', false)} alt="" loading="lazy" />{:else if gift}<span class="thumb gifttile" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-6-3.5-5-1 .6 1.4 3 1 5 1zM12 8c1.5-3.5 6-3.5 5-1-.6 1.4-3 1-5 1z" /></svg></span>{:else}<span class="thumb nophoto">No photo</span>{/if}
       <div class="grow">
         <div class="namerow">
-          <span class="title">{o.number}</span><span class="pill {o.status}">{(o.ship && shipLabel[o.status]) || label[o.status]}</span>{#if o.is_test}<span class="pill">Test</span>{/if}{#if o.refunded_cents > 0}<span class="pill">Refunded {money(o.refunded_cents)}</span>{/if}
+          <span class="title">{o.number}</span><span class="pill {o.status}" class:sent={gift && o.status === 'picked_up'}>{gift && o.status === 'picked_up' ? 'Gift card sent' : (o.ship && shipLabel[o.status]) || label[o.status]}</span>{#if o.is_test}<span class="pill">Test</span>{/if}{#if o.refunded_cents > 0}<span class="pill">Refunded {money(o.refunded_cents)}</span>{/if}
           <span class="when">{data.waiting[o.number] ?? shortDay(o.created_at)}</span>
         </div>
         <div class="oitems">{#each o.items as item, i}{i ? ', ' : ''}{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}{/each}</div>
-        <div class="meta"><b>{money(o.total_cents)}</b>{#if o.ship}{' · '}{o.shipping_cents > 0 ? `includes ${money(o.shipping_cents)} shipping` : 'free shipping'}{/if}{#if o.tax_cents > 0}{' · '}{`${money(o.tax_cents)} sales tax`}{/if}{#if o.gift_card_cents > 0}{' · '}{`plus ${money(o.gift_card_cents)} paid by gift card`}{/if}{#if o.kind === 'gift_card'}{' · '}gift card sale, nothing to ship{/if}</div>
+        {#if gift && giftCode}<div class="ogift">Code <a class="olink gcode" href="/admin/gift-cards?q={giftCode}">{giftCode}</a></div>{/if}
+        <div class="meta omoney"><b>Total {money(o.total_cents + o.gift_card_cents)}</b>{#if o.gift_card_cents > 0}{' · '}Gift card {money(o.gift_card_cents)}{' · '}Card {money(o.total_cents)}{/if}{#if fees.length}{' '}<small>({fees.join(', ')})</small>{/if}</div>
       </div>
     </div>
     <div class="obody">

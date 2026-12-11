@@ -20,9 +20,10 @@ import { addedPurse, beforeChange, recentChanges, recordChange, undoChange, type
 import { makeUploadLink, UPLOAD_LINK_HOURS } from '$lib/server/owner/uploads';
 import { sendTestOrderEmail, type MailEnv } from '$lib/server/orderEmail';
 import { todayList } from '$lib/server/today';
+import { cancelOrderAndLink, paidAfterCancel, type SquareEnv } from '$lib/server/square';
 import { cardUses, GiftCardProblem, issueCard, listCards, voidCard, type GiftCard, type GiftCardUse } from '$lib/server/giftCards';
 
-export type ToolContext = { db: D1Database; bucket: R2Bucket; origin: string; fetcher?: typeof fetch; mail?: MailEnv };
+export type ToolContext = { db: D1Database; bucket: R2Bucket; origin: string; fetcher?: typeof fetch; mail?: MailEnv; square?: SquareEnv; testMode?: boolean };
 
 export const MAX_CALL_BYTES = 24 * 1024 * 1024;
 
@@ -531,11 +532,11 @@ export function buildServer(ctx: ToolContext): McpServer {
     'cancel_order',
     {
       title: 'Cancel an order',
-      description: 'Cancel an order. This cannot be undone, and a paid order must also be refunded where it was paid. Only do this when the owner asks, and confirm the order number with her first.',
+      description: 'Cancel an order. This cannot be undone, and a paid order must also be refunded where it was paid. Cancelling an order that is still waiting for payment also closes its Square payment page and puts any gift card amount back on the card. Only do this when the owner asks, and confirm the order number with her first.',
       inputSchema: { number: z.string().min(3).max(30), reason: z.string().min(2).max(300).describe('Shown to the customer, like "This purse is no longer made."') },
       annotations: { destructiveHint: true },
     },
-    ({ number, reason }) => run(async () => orderCard(await ownerMove(ctx.db, number, 'cancelled', reason))),
+    ({ number, reason }) => run(async () => orderCard(await ownerCancel(ctx, number, reason))),
   );
 
   server.registerTool(
@@ -569,7 +570,7 @@ export function buildServer(ctx: ToolContext): McpServer {
     ({ amount, to_name, note }) =>
       run(async () => {
         try {
-          return giftCardCard(await issueCard(ctx.db, Math.round(amount * 100), to_name ?? '', note ?? ''), []);
+          return giftCardCard(await issueCard(ctx.db, Math.round(amount * 100), to_name ?? '', note ?? '', ctx.testMode === true), []);
         } catch (e) {
           if (e instanceof GiftCardProblem) throw new OwnerProblem(e.message);
           throw e;
@@ -791,6 +792,14 @@ async function ownerMove(db: D1Database, number: string, to: OrderStatus, reason
   }
 }
 
+async function ownerCancel(ctx: ToolContext, number: string, reason: string): Promise<Order> {
+  try {
+    return await cancelOrderAndLink(ctx.square ?? {}, ctx.db, number, reason);
+  } catch (e) {
+    throw new OwnerProblem((e as Error).message);
+  }
+}
+
 async function ownerTracking(db: D1Database, number: string, tracking: string): Promise<Order> {
   try {
     return await setTracking(db, number, tracking);
@@ -853,6 +862,7 @@ function orderCard(o: Order) {
     paid: o.paid_at,
     refunded: o.refunded_cents > 0 ? moneyShort(o.refunded_cents) : null,
     cancel_reason: o.cancel_reason,
+    paid_after_cancel: paidAfterCancel(o) ? 'A payment came in for this order after it was cancelled. She needs to refund it in her Square app.' : null,
   };
 }
 

@@ -1,3 +1,5 @@
+import { stateCode } from '$lib/usStates';
+
 export type ZipTable = { places: [string, string][]; whole: number | null; streets: Record<string, [number, number, number, number][]> };
 export type RateRow = { kind: 'state' | 'county' | 'city'; code: string; rate: number; from: string; to: string };
 export type RateTable = { built: string; rates: RateRow[] };
@@ -51,7 +53,7 @@ export class TaxAddressProblem extends Error {}
 export async function arkansasRate(tables: TaxTables, address: TaxAddress, day: string): Promise<TaxRate> {
   const zip = address.zip.trim().slice(0, 5);
   const table = /^\d{5}$/.test(zip) ? await tables.zip(zip) : null;
-  if (address.state.trim().toUpperCase() !== 'AR') {
+  if (stateCode(address.state) !== 'AR') {
     if (table && table.places.length > 0) throw new TaxAddressProblem('That ZIP code is in Arkansas. Please check the ZIP and state.');
     return { rate: 0, how: 'out_of_state', county: '', city: '' };
   }
@@ -78,6 +80,15 @@ export async function arkansasRate(tables: TaxTables, address: TaxAddress, day: 
     if (found.length > 0) return answer(highestOf(found, rateOf), 'zip_highest');
   }
   return answer(highestOf(all, rateOf), 'zip_highest');
+}
+
+export async function storeRate(tables: TaxTables, store: TaxAddress, day: string): Promise<TaxRate> {
+  try {
+    return await arkansasRate(tables, store, day);
+  } catch (e) {
+    if (!(e instanceof TaxAddressProblem) || stateCode(store.state) === 'AR') throw e;
+    return arkansasRate(tables, { ...store, state: 'AR' }, day);
+  }
 }
 
 function highestOf(places: number[], rateOf: (i: number) => number): number {
