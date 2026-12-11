@@ -78,7 +78,7 @@ export const actions: Actions = {
     if (giftCode) {
       card = s.store.gift_cards_on ? await findCard(locals.db, giftCode) : null;
       if (card) {
-        await freeHolds(locals.db, env, s, card.id, customer.email);
+        await freeHolds(locals.db, env, s, card.id, form.confirm === '1' ? customer.email : '');
         card = await findCard(locals.db, card.code);
       }
       const problem = cardProblem(card) ?? cardModeProblem(card!, testOrder);
