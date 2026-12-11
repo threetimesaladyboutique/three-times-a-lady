@@ -1,8 +1,8 @@
 import type { StoreEnv } from './mcp/env';
 import { ratePercent } from '$lib/taxRate';
 import { money } from '$lib/money';
-import { findOrderById, markPaid, moveOrder, ownerOrder, type Order } from './orders';
-import { orderEmailsOff, senderAddress, type MailEnv, type Mailer } from './orderEmail';
+import { findOrderById, isPaid, markPaid, moveOrder, OrderChanged, ownerOrder, type Order } from './orders';
+import { orderEmailsOff, senderAddress, tellOwnerAboutOrder, type MailEnv, type Mailer } from './orderEmail';
 import { loadSettings } from './settings';
 
 export const SQUARE_VERSION = '2025-01-23';
@@ -102,16 +102,60 @@ export async function deletePaymentLink(env: SquareEnv, linkId: string): Promise
   }
 }
 
-export async function cancelOrderAndLink(env: SquareEnv, db: D1Database, number: string, reason = ''): Promise<Order> {
-  const before = await ownerOrder(db, number);
-  if (before?.status === 'pending_payment' && before.payment_driver === 'square' && before.provider_link_id && env.SQUARE_ACCESS_TOKEN?.trim()) {
+export const ALREADY_PAID = 'It was already paid, so it wasn’t cancelled.';
+
+export type CancelResult = Order & { was_already_paid: boolean };
+
+export function wasAlreadyPaid(order: Order): boolean {
+  return (order as Partial<CancelResult>).was_already_paid === true;
+}
+
+async function keptPaid(db: D1Database, env: SquareEnv & Partial<MailEnv>, number: string, tell: boolean): Promise<CancelResult> {
+  const order = (await ownerOrder(db, number))!;
+  if (tell) {
     try {
-      await deletePaymentLink(env, before.provider_link_id);
+      console.log(env.PUBLIC_URL ? await tellOwnerAboutOrder(env as MailEnv, await loadSettings(db), order, db) : 'no order email: the store address is not set');
     } catch (e) {
-      console.error(`Could not close the Square payment link for order ${before.number}; cancelling it anyway`, e instanceof Error ? e.message : e);
+      console.error(`Could not email the owner about paid order ${order.number}`, e instanceof Error ? e.message : e);
     }
   }
-  return moveOrder(db, number, 'cancelled', reason);
+  return { ...order, was_already_paid: true };
+}
+
+export async function cancelOrderAndLink(env: SquareEnv & Partial<MailEnv>, db: D1Database, number: string, reason = ''): Promise<CancelResult> {
+  const before = await ownerOrder(db, number);
+  if (before?.status !== 'pending_payment') return { ...(await moveOrder(db, number, 'cancelled', reason)), was_already_paid: false };
+  if (before.payment_driver === 'square' && env.SQUARE_ACCESS_TOKEN?.trim()) {
+    if (before.provider_order_id) {
+      let ref: string | null = null;
+      try {
+        ref = await squarePaidReference(env, before.provider_order_id, before.total_cents);
+      } catch (e) {
+        console.error(`Could not ask Square whether order ${before.number} was paid; cancelling it anyway`, e instanceof Error ? e.message : e);
+      }
+      if (ref) {
+        const marked = await markPaid(db, before, ref);
+        const now = await ownerOrder(db, before.number);
+        if (now && isPaid(now)) return keptPaid(db, env, before.number, marked);
+      }
+    }
+    if (before.provider_link_id) {
+      try {
+        await deletePaymentLink(env, before.provider_link_id);
+      } catch (e) {
+        console.error(`Could not close the Square payment link for order ${before.number}; cancelling it anyway`, e instanceof Error ? e.message : e);
+      }
+    }
+  }
+  try {
+    return { ...(await moveOrder(db, number, 'cancelled', reason, 'pending_payment')), was_already_paid: false };
+  } catch (e) {
+    if (!(e instanceof OrderChanged)) throw e;
+    const now = await ownerOrder(db, before.number);
+    if (now && isPaid(now)) return keptPaid(db, env, before.number, false);
+    if (now?.status === 'cancelled') return { ...now, was_already_paid: false };
+    throw e;
+  }
 }
 
 export function paidAfterCancel(o: Pick<Order, 'status' | 'paid_at' | 'payment_reference'>): boolean {
@@ -221,7 +265,16 @@ export async function applySquareEvent(db: D1Database, event: SquareEvent, refer
     const order = await orderFor(db, refund.order_id, refund.payment_id);
     if (!order) return `refund ${refund.id} is not for this store`;
     const amount = refund.amount_money?.amount ?? 0;
-    const [lowered, , , voided] = await db.batch([
+    const [unsafe, lowered, , , voided] = await db.batch([
+      db
+        .prepare(
+          `UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ?
+           WHERE order_id = ? AND status != 'void' AND balance_cents < ?
+             AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND kind = 'gift_card' AND refunded_cents + ? < total_cents)
+             AND NOT EXISTS (SELECT 1 FROM payment_refunds WHERE refund_id = ?)
+             AND EXISTS (SELECT 1 FROM gift_card_uses u JOIN orders o ON o.id = u.order_id WHERE u.card_id = gift_cards.id AND u.released_at IS NULL AND o.status != 'cancelled')`,
+        )
+        .bind(`${money(amount)} was refunded in Square (order ${order.number}) while more than the rest of the card was in use on an order. Make a new gift card for what is still owed.`, order.id, amount, order.id, amount, refund.id),
       db
         .prepare(
           `UPDATE gift_cards SET balance_cents = MAX(0, balance_cents - ?)
@@ -234,7 +287,14 @@ export async function applySquareEvent(db: D1Database, event: SquareEvent, refer
         .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void' AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND kind = 'gift_card' AND refunded_cents >= total_cents)")
         .bind(`Refunded in Square (order ${order.number}).`, order.id, order.id),
     ]);
-    const card = voided.meta.changes > 0 ? '; its gift card was voided' : lowered.meta.changes > 0 ? `; its gift card balance was lowered by up to ${money(amount)} (a partial refund, so the card still works)` : '';
+    const card =
+      unsafe.meta.changes > 0
+        ? `; GIFT CARD VOIDED: the ${money(amount)} refund is more than the card had left because the rest is in use on an order, so the card was voided instead of lowered. Make a new gift card for what is still owed`
+        : voided.meta.changes > 0
+          ? '; its gift card was voided'
+          : lowered.meta.changes > 0
+            ? `; its gift card balance was lowered by up to ${money(amount)} (a partial refund, so the card still works)`
+            : '';
     const gift = order.kind === 'goods' && order.gift_card_cents > 0 && order.status !== 'cancelled' ? `; NOTE: ${money(order.gift_card_cents)} of this order was paid with a gift card, and a Square refund does not put that back on the card (cancelling the order does)` : '';
     return `order ${order.number} refund ${refund.id} recorded${card}${gift}`;
   }

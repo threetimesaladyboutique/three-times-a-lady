@@ -105,13 +105,12 @@
 <nav class="tabs" aria-label="Which purses">
   {#each tabs as [key, name]}<a href="/admin/purses?show={key}" aria-current={data.show === key ? 'true' : 'false'}>{name}</a>{/each}
 </nav>
-<form method="get" class="field findbox">
+<form method="get" class="findbar">
   <input type="hidden" name="show" value={data.show} />
-  <label for="q">Find a purse</label>
-  <div class="findrow">
-    <input id="q" name="q" type="search" value={data.search} enterkeyhint="search" autocomplete="off" />
-    <button class="sbtn" type="submit">Find</button>
-  </div>
+  <label for="q" class="visually-hidden">Find a purse</label>
+  <input id="q" name="q" type="search" value={data.search} placeholder="Name of the purse" enterkeyhint="search" autocomplete="off" />
+  <button class="sbtn" type="submit">Find</button>
+  {#if data.search}<a class="sbtn" href="/admin/purses?show={data.show}">Show all</a>{/if}
 </form>
 {#if data.samples > 0}
   <form

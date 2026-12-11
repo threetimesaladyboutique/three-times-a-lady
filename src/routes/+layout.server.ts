@@ -3,10 +3,12 @@ import { stylesOnShelf } from '$lib/server/catalog';
 import { realPaymentsOn } from '$lib/server/payments';
 import { loadSettings } from '$lib/server/settings';
 import { inAdmin } from '$lib/adminArea';
+import { settleBag } from './bagOrder.server';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals, platform, url, route, request }) => {
+export const load: LayoutServerLoad = async ({ locals, platform, url, route, request, cookies }) => {
   const admin = inAdmin(route.id, url.pathname);
+  if (!admin) await settleBag(locals, cookies);
   const [samples, styles] = await Promise.all([
     locals.db.prepare("SELECT 1 FROM products WHERE is_sample = 1 AND status = 'live' LIMIT 1").first(),
     admin ? Promise.resolve([]) : stylesOnShelf(locals.db, locals.settings.catalog.show_sold),

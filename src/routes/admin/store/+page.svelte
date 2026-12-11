@@ -63,11 +63,12 @@
 {/snippet}
 
 {#if data.newStore}
-  <section class="apanel kit-first" aria-labelledby="kit">
+  <details class="helper kit-first">
+    <summary>For your website helper</summary>
     <h2 id="kit">Set up from a kit</h2>
     <p class="help">Got a setup kit from HoggBuilt? It fills in your name, address, hours, words, colors and logos in one step.</p>
     {@render kitForm()}
-  </section>
+  </details>
 {/if}
 
 {#snippet photoSpot(spot: string, title: string, hint: string, key: string | null)}
@@ -239,9 +240,12 @@
   <div class="field"><label for="notify">Send new orders to</label><span class="hint">Up to 5 addresses, separated by commas</span><input id="notify" name="notify" type="text" inputmode="email" autocomplete="email" value={emails.notify} /></div>
   <div class="field">
     <label for="from">Send from</label>
-    <span class="hint">{data.emails.from ? 'This was set up for you. Leave it as is.' : 'Not set up yet. Order emails stay off until it is.'}</span>
-    <input id="from" name="from" type="email" value={emails.from} aria-describedby="from-tech" />
-    <small class="tech" id="from-tech">For your website helper: an address on the store’s own domain, like orders@yourshop.com, with Email Routing turned on for it in Cloudflare.</small>
+    <span class="hint" id="from-hint">{data.emails.from ? 'This was set up for you. Leave it as is.' : 'Not set up yet. Order emails stay off until it is. Your website helper sets this up for you.'}</span>
+    <input id="from" name="from" type="email" value={emails.from} aria-describedby="from-hint" />
+    <details class="helper">
+      <summary>For your website helper</summary>
+      <small class="tech">An address on the store’s own domain, like orders@yourshop.com, with Email Routing turned on for it in Cloudflare.</small>
+    </details>
   </div>
   <button class="btn btn-hot" type="submit">Save email addresses</button>
 </form>
@@ -252,11 +256,12 @@
 </section>
 
 {#if !data.newStore}
-  <section class="apanel" aria-labelledby="kit">
-  <h2 id="kit">Set up from a kit</h2>
-  <p class="help">Loads a HoggBuilt setup kit again. It changes the parts the kit fills in, and you can undo it under Recent changes.</p>
-  {@render kitForm()}
-  </section>
+  <details class="helper">
+    <summary>For your website helper</summary>
+    <h2 id="kit">Set up from a kit</h2>
+    <p class="help">Loads a HoggBuilt setup kit again. It changes the parts the kit fills in, and you can undo it under Recent changes.</p>
+    {@render kitForm()}
+  </details>
 {/if}
 </div>
 </div>

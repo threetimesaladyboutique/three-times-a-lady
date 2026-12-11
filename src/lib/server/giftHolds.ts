@@ -1,4 +1,6 @@
 import { STALE_HOLD_MINUTES } from './giftCards';
+
+export const BEING_MADE_SECONDS = 15;
 import { cancelUnpaid, findOrderById, markPaid } from './orders';
 import { tellOwnerAboutOrder } from './orderEmail';
 import { deletePaymentLink, squarePaidReference } from './square';
@@ -8,9 +10,10 @@ export async function heldOrderIds(db: D1Database, cardId: number, email: string
   const { results } = await db
     .prepare(
       `SELECT DISTINCT o.id FROM gift_card_uses u JOIN orders o ON o.id = u.order_id
-       WHERE u.card_id = ? AND u.released_at IS NULL AND o.status = 'pending_payment' AND (o.created_at <= datetime('now', ?) OR (? != '' AND lower(o.email) = ?))`,
+       WHERE u.card_id = ? AND u.released_at IS NULL AND o.status = 'pending_payment' AND (o.created_at <= datetime('now', ?)
+         OR (? != '' AND lower(o.email) = ? AND NOT (o.created_at > datetime('now', ?) AND (o.payment_driver = 'gift_card' OR (o.payment_driver = 'square' AND o.provider_order_id IS NULL)))))`,
     )
-    .bind(cardId, `-${STALE_HOLD_MINUTES} minutes`, email, email)
+    .bind(cardId, `-${STALE_HOLD_MINUTES} minutes`, email, email, `-${BEING_MADE_SECONDS} seconds`)
     .all<{ id: number }>();
   return results.map((r) => r.id);
 }

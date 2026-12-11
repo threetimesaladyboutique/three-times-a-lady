@@ -33,7 +33,7 @@
       </form>
       <form method="post" action="?/cancel" style="margin-top:10px">
         <input type="hidden" name="key" value={o.access_key} />
-        <button class="btn btn-line" style="width:100%" type="submit">Go back to my bag</button>
+        <button class="btn btn-line" style="width:100%" type="submit">{o.kind === 'gift_card' ? 'Cancel and go back' : 'Go back to my bag'}</button>
       </form>
     </div>
   </div>

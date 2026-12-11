@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { BAG_COOKIE, bagLines, serializeBag, subtotal } from '$lib/server/bag';
-import { cancelUnpaid, createOrder, findOrderById, markPaid, NO_TAX, setPaymentLink, validateCustomer, validateShipping, type CustomerErrors, type SalesTax, type ShipFields } from '$lib/server/orders';
+import { cancelUnpaid, createOrder, findOrderById, isPaid, markPaid, NO_TAX, setPaymentLink, validateCustomer, validateShipping, type CustomerErrors, type SalesTax, type OrderStatus, type ShipFields } from '$lib/server/orders';
 import { arkansasRate, assetTables, storeRate, TaxAddressProblem, taxCents } from '$lib/server/tax/arkansas';
 import { storeToday } from '$lib/dates';
 import { pickupOffered, shippingCents } from '$lib/settings';
@@ -9,7 +9,8 @@ import { cardProblem, findCard, holdCard, maskCode, type GiftCard } from '$lib/s
 import { freeHolds } from '$lib/server/giftHolds';
 import { cardModeProblem, isTestPayment } from '$lib/server/testPayment';
 import { tellOwnerAboutOrder } from '$lib/server/orderEmail';
-import { createPaymentLink } from '$lib/server/square';
+import { createPaymentLink, deletePaymentLink } from '$lib/server/square';
+import { rememberBagOrder, settleBag } from '../bagOrder.server';
 import { publicOrigin } from '$lib/server/mcp/env';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -28,13 +29,38 @@ type Review = {
   ship_address: string;
 };
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, cookies }) => {
+  await settleBag(locals, cookies);
   const { lines, notes } = await bagLines(locals.db, locals.bag, locals.settings);
   if (lines.length === 0) redirect(303, '/bag');
   const sub = subtotal(lines);
-  return { lines, notes, subtotal: sub, shipping: shippingCents(locals.settings, sub), pickup: pickupOffered(locals.settings) };
+  return { lines, notes, subtotal: sub, shipping: shippingCents(locals.settings, sub), pickup: pickupOffered(locals.settings), token: crypto.randomUUID() };
 };
 
+const TOKEN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+async function placedWith(db: D1Database, token: string): Promise<string | null> {
+  for (let tries = 0; tries < 10; tries++) {
+    const row = await db.prepare("SELECT number, access_key, status, payment_driver FROM orders WHERE checkout_token = ? AND status != 'cancelled'").bind(token).first<{ number: string; access_key: string; status: OrderStatus; payment_driver: string }>();
+    if (!row) return null;
+    if (isPaid(row)) return orderUrl(row);
+    if (row.payment_driver !== 'gift_card') return null;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return null;
+}
+
+async function claimToken(db: D1Database, token: string, orderId: number): Promise<boolean> {
+  try {
+    await db.batch([
+      db.prepare("UPDATE orders SET checkout_token = NULL WHERE checkout_token = ? AND (status = 'cancelled' OR (status = 'pending_payment' AND payment_driver != 'gift_card'))").bind(token),
+      db.prepare('UPDATE orders SET checkout_token = ? WHERE id = ?').bind(token, orderId),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const actions: Actions = {
   default: async ({ request, locals, platform, cookies, url }) => {
@@ -54,6 +80,12 @@ export const actions: Actions = {
     if (Object.keys(errors).length > 0) return back(422, errors, ship && shipping.problem ? shipFieldsToFix(shipping.fields) : []);
     const env = platform!.env;
     const s = locals.settings;
+    const token = TOKEN.test(String(form.checkout_token ?? '')) ? String(form.checkout_token) : '';
+    const already = token ? await placedWith(locals.db, token) : null;
+    if (already) {
+      cookies.delete(BAG_COOKIE, { path: '/' });
+      redirect(303, already);
+    }
     const shipCents = ship ? (shipCost ?? 0) : 0;
     let tax: SalesTax = NO_TAX;
     let outOfState = false;
@@ -78,7 +110,7 @@ export const actions: Actions = {
     if (giftCode) {
       card = s.store.gift_cards_on ? await findCard(locals.db, giftCode) : null;
       if (card) {
-        await freeHolds(locals.db, env, s, card.id, form.confirm === '1' ? customer.email : '');
+        await freeHolds(locals.db, env, s, card.id, customer.email);
         card = await findCard(locals.db, card.code);
       }
       const problem = cardProblem(card) ?? cardModeProblem(card!, testOrder);
@@ -113,6 +145,12 @@ export const actions: Actions = {
       return back(503, {}, [], 'Card checkout is being set up right now. Your bag is safe. Please call the store to order, or try again later.');
     }
     let order = await createOrder(locals.db, locals.settings, lines, customer, driver, testOrder, { ship, ship_address: ship ? shipping.address : '', shipping_cents: shipCents }, tax, giftCents);
+    if (token && !(await claimToken(locals.db, token, order.id))) {
+      await cancelUnpaid(locals.db, order, 'This checkout was sent twice.');
+      const first = await placedWith(locals.db, token);
+      if (first) cookies.delete(BAG_COOKIE, { path: '/' });
+      redirect(303, first ?? '/bag');
+    }
     if (card && !(await holdCard(locals.db, card.id, order.id, order.gift_card_cents))) {
       const restored = await cancelUnpaid(locals.db, order, 'The gift card balance changed.');
       if (restored) cookies.set(BAG_COOKIE, serializeBag(restored), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
@@ -124,22 +162,27 @@ export const actions: Actions = {
       redirect(303, orderUrl(order));
     }
     if (driver === 'square') {
+      let madeLink: string | null = null;
       try {
         const link = await createPaymentLink(env, order, `${publicOrigin(env)}${orderUrl(order)}`);
+        madeLink = link.linkId;
         const squareTax = order.gift_card_cents > 0 ? order.tax_cents : order.tax_cents > 0 ? link.taxCents : order.tax_cents;
         const expected = order.subtotal_cents + order.shipping_cents + (squareTax ?? 0) - order.gift_card_cents;
         if (squareTax === null || Math.abs(squareTax - order.tax_cents) > lines.length + 2 || (link.totalCents !== null && link.totalCents !== expected) || (order.gift_card_cents > 0 && link.totalCents === null)) {
           throw new Error(`Square total ${link.totalCents} (tax ${link.taxCents}) does not match order ${order.number} total ${order.total_cents} (tax ${order.tax_cents})`);
         }
-        order = await setPaymentLink(locals.db, order, link.orderId, link.url, squareTax, link.linkId);
+        const saved = await setPaymentLink(locals.db, order, link.orderId, link.url, squareTax, link.linkId);
+        if (!saved.saved) throw new Error(`Order ${order.number} was closed before its payment link was saved`);
+        order = saved;
       } catch (e) {
         console.error('Square payment link failed', order.number, e instanceof Error ? e.message : e);
+        if (madeLink) await deletePaymentLink(env, madeLink).catch((gone) => console.error('Could not close the Square payment link', order.number, gone instanceof Error ? gone.message : gone));
         const restored = await cancelUnpaid(locals.db, order, 'Card checkout could not start.');
         if (restored) cookies.set(BAG_COOKIE, serializeBag(restored), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
         return back(502, {}, [], 'We couldn’t open the card checkout just now. Your bag is safe. Please try again in a minute, or call the store.');
       }
     }
-    cookies.delete(BAG_COOKIE, { path: '/' });
+    rememberBagOrder(cookies, order);
     redirect(303, paymentUrl(order)!);
   },
 };

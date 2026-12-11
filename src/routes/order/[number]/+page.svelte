@@ -47,7 +47,7 @@
         <div class="check"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check" /></svg></div>
         <h2>Thank <span class="script pk">you!</span></h2>
         {#if o.kind === 'gift_card'}<p>Your gift card is ready. Your receipt number is <b>{o.number}</b>.</p>
-        {:else}<p>Your order <b>{o.number}</b> is in. Thank you!</p>{/if}
+        {:else}<p>Your order <b>{o.number}</b> is in.</p>{/if}
         {#if o.is_test}<p class="notice">This was a <b>test</b> order. No money was taken.</p>{/if}
         {#if o.kind === 'gift_card'}
           {#if data.giftCard}

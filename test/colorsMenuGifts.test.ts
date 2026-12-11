@@ -17,7 +17,7 @@ afterEach(async () => {
 
 describe('color choices', () => {
   it('keeps a tidy list of colors and refuses ones that are too long', () => {
-    expect(cleanColors([' Black ', 'tan', 'Black', '', 'Hot pink, glitter', 'a|b:c'])).toEqual(['Black', 'tan', 'Hot pink glitter', 'a b c']);
+    expect(cleanColors([' Black ', 'tan', 'Black', '', 'Hot pink, glitter', 'a|b:c'])).toEqual(['Black', 'tan', 'Hot pink', 'glitter', 'a b c']);
     expect(() => cleanColors(['x'.repeat(31)])).toThrow('too long for a color');
     expect(() => cleanColors(Array.from({ length: 21 }, (_, i) => `Color ${i}`))).toThrow('up to 20 colors');
   });

@@ -66,7 +66,7 @@ export function validateShipping(form: Record<string, unknown>): { fields: ShipF
   };
   const ok = fields.ship_line1.length >= 3 && fields.ship_city.length >= 2 && /^[A-Z]{2}$/.test(fields.ship_state) && /^\d{5}(-\d{4})?$/.test(fields.ship_zip);
   const address = [fields.ship_line1, fields.ship_line2, `${fields.ship_city}, ${fields.ship_state} ${fields.ship_zip}`].filter(Boolean).join('\n');
-  return { fields, address, problem: ok ? null : 'Please enter the full shipping address: street, city, 2-letter state and ZIP code.' };
+  return { fields, address, problem: ok ? null : 'Please enter your full shipping address: street, city, state and ZIP code.' };
 }
 
 export function validateCustomer(form: Record<string, unknown>): { customer: Customer; errors: CustomerErrors } {
@@ -173,13 +173,13 @@ async function withItems(db: D1Database, row: OrderRow): Promise<Order> {
   return { ...row, is_test: row.is_test === 1, ship: row.ship === 1, items: results };
 }
 
-export async function setPaymentLink(db: D1Database, order: Order, providerOrderId: string, payUrl: string, taxCents = order.tax_cents, linkId: string | null = null): Promise<Order> {
+export async function setPaymentLink(db: D1Database, order: Order, providerOrderId: string, payUrl: string, taxCents = order.tax_cents, linkId: string | null = null): Promise<Order & { saved: boolean }> {
   const total = order.subtotal_cents + order.shipping_cents + taxCents - order.gift_card_cents;
-  await db
+  const res = await db
     .prepare("UPDATE orders SET provider_order_id = ?, provider_pay_url = ?, provider_link_id = ?, tax_cents = ?, total_cents = ? WHERE id = ? AND status = 'pending_payment'")
     .bind(providerOrderId, payUrl, linkId, taxCents, total, order.id)
     .run();
-  return { ...order, provider_order_id: providerOrderId, provider_pay_url: payUrl, provider_link_id: linkId, tax_cents: taxCents, total_cents: total };
+  return { ...order, provider_order_id: providerOrderId, provider_pay_url: payUrl, provider_link_id: linkId, tax_cents: taxCents, total_cents: total, saved: res.meta.changes === 1 };
 }
 
 export async function markPaid(db: D1Database, order: Order, reference: string): Promise<boolean> {
@@ -267,25 +267,31 @@ export async function setTracking(db: D1Database, number: string, raw: string): 
   return (await ownerOrder(db, order.number))!;
 }
 
-export async function moveOrder(db: D1Database, number: string, to: OrderStatus, reason = ''): Promise<Order> {
+export class OrderChanged extends Error {}
+
+export async function moveOrder(db: D1Database, number: string, to: OrderStatus, reason = '', from?: OrderStatus): Promise<Order> {
   const order = await ownerOrder(db, number);
   if (!order) throw new Error(`There is no order ${number}.`);
+  if (from && order.status !== from) throw new OrderChanged(`Order ${order.number} changed while saving. Please try again.`);
   if (!nextStatuses(order.status).includes(to)) {
     const allowed = nextStatuses(order.status);
     throw new Error(`Order ${order.number} is ${order.status.replace('_', ' ')}${allowed.length ? `; it can move to ${allowed.map((s) => s.replace('_', ' ')).join(' or ')}` : ' and cannot change anymore'}.`);
   }
   const stamp = STAMP[to];
-  const res = await db
-    .prepare(`UPDATE orders SET status = ?${stamp ? `, ${stamp} = datetime('now')` : ''}${to === 'cancelled' ? ', cancel_reason = ?' : ''} WHERE id = ? AND status = ?`)
-    .bind(...(to === 'cancelled' ? [to, reason.trim().slice(0, 300) || 'Cancelled by the store.', order.id, order.status] : [to, order.id, order.status]))
-    .run();
-  if (res.meta.changes !== 1) throw new Error(`Order ${order.number} changed while saving. Please try again.`);
-  if (to === 'cancelled') {
-    await db.batch([
-      ...releaseStatements(db, order.id),
-      db.prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void'").bind(`Order ${order.number} was cancelled.`, order.id),
-    ]);
-  }
+  const [res] = await db.batch([
+    db
+      .prepare(`UPDATE orders SET status = ?${stamp ? `, ${stamp} = datetime('now')` : ''}${to === 'cancelled' ? ', cancel_reason = ?' : ''} WHERE id = ? AND status = ?`)
+      .bind(...(to === 'cancelled' ? [to, reason.trim().slice(0, 300) || 'Cancelled by the store.', order.id, order.status] : [to, order.id, order.status])),
+    ...(to === 'cancelled'
+      ? [
+          ...releaseStatements(db, order.id),
+          db
+            .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void' AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'cancelled')")
+            .bind(`Order ${order.number} was cancelled.`, order.id, order.id),
+        ]
+      : []),
+  ]);
+  if (res.meta.changes !== 1) throw new OrderChanged(`Order ${order.number} changed while saving. Please try again.`);
   return (await ownerOrder(db, order.number))!;
 }
 

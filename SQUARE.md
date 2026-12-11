@@ -27,7 +27,7 @@ Back to test checkout any time: in Cloudflare, delete `SQUARE_ACCESS_TOKEN` (or 
 
 **New web address later?** Nothing to do: the `workers.dev` address keeps working for Square. If she does change the subscription's URL to the new address, copy its signature key again in case Square shows a new one.
 
-**Cancelling an unpaid card order:** the store closes its Square payment page too. If money still comes in for an order she cancelled, the store keeps it cancelled and emails her "Refund needed": refund it in the Square app.
+**Cancelling an unpaid card order:** the store closes its Square payment page too. Before it cancels, the store asks Square whether the order was just paid; if it was, the order turns Paid instead and she is told it wasn't cancelled. If money still comes in for an order she cancelled, the store keeps it cancelled and emails her "Refund needed": refund it in the Square app.
 
 To disconnect Square for good: delete the app (or replace its token) at developer.squareup.com. The store then stops being able to start card checkouts.
 

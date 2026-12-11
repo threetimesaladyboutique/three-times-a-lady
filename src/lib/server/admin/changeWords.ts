@@ -43,6 +43,13 @@ const SWITCHES: Record<string, [string, string]> = {
   'catalog.show_sold': ['Sold purses stay on the site', 'Sold purses come off the site'],
   'fulfillment.shipping_on': ['Shipping turned on', 'Shipping turned off'],
   'fulfillment.pickup_on': ['Store pickup turned on', 'Store pickup turned off'],
+  'fulfillment.collect_sales_tax': ['Sales tax turned on', 'Sales tax turned off'],
+  'store.gift_cards_on': ['Gift cards are for sale on your website', 'Gift cards are no longer for sale on your website'],
+};
+
+const DOLLARS: Record<string, string> = {
+  'fulfillment.shipping_price': 'Shipping price',
+  'fulfillment.free_shipping_over': 'Free shipping when the order is at least',
 };
 
 const QUIET: Record<string, string> = {
@@ -53,6 +60,10 @@ const QUIET: Record<string, string> = {
   'fulfillment.pickup_instructions': 'Pickup instructions changed',
   'fulfillment.shipping_note': 'Shipping note changed',
   'policies.returns': 'Return policy changed',
+  'policies.taxes': 'Sales tax note changed',
+  'store.gift_card_text': 'Words on your gift card page changed',
+  'store.notify_emails': 'Where order emails go changed',
+  'store.order_email_from': 'Order email “send from” address changed',
   'layout.order': 'Home page sections moved',
   'layout.hidden': 'Home page sections shown or hidden',
 };
@@ -75,6 +86,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const shown = (v: unknown) => (v === null || v === undefined || v === '' ? 'empty' : String(v));
+const dollars = (v: unknown) => (Number(v) > 0 ? moneyShort(Math.round(Number(v) * 100)) : 'none');
 
 function settingLines(section: string, was: unknown, now: unknown): string[] {
   const whole = `${SECTIONS[section] ?? 'Store details'} changed`;
@@ -84,6 +96,7 @@ function settingLines(section: string, was: unknown, now: unknown): string[] {
     const key = `${section}.${field}`;
     if (HIDDEN.has(key) || same(was[field], now[field])) continue;
     if (SWITCHES[key]) lines.push(SWITCHES[key][now[field] ? 0 : 1]);
+    else if (DOLLARS[key]) lines.push(`${DOLLARS[key]}: ${dollars(was[field])} → ${dollars(now[field])}`);
     else if (QUIET[key]) lines.push(QUIET[key]);
     else if (FIELDS[key] && shown(was[field]).length <= SHORT && shown(now[field]).length <= SHORT) lines.push(`${FIELDS[key]}: ${shown(was[field])} → ${shown(now[field])}`);
     else lines.push(FIELDS[key] ? `${FIELDS[key]} changed` : whole);

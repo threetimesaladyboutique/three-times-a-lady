@@ -52,8 +52,8 @@ export const MAX_COLORS = 20;
 export function cleanColors(list: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const raw of list) {
-    const color = raw.replace(/[,:|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const raw of list.flatMap((entry) => entry.split(/[,\n]+/))) {
+    const color = raw.replace(/[:|]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (color === '') continue;
     if (color.length > 30) throw new OwnerProblem(`"${color}" is too long for a color. Keep each color under 30 letters, like Black or Tan.`);
     if (seen.has(color.toLowerCase())) continue;

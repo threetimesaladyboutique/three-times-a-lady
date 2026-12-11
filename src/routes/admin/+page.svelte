@@ -35,6 +35,7 @@
   const shipButton: Partial<Record<OrderStatus, string>> = { ordered: 'I ordered it (shipping to them)', ready: 'It’s here, ship it', picked_up: 'It shipped' };
   const steps = (o: { ship: boolean; status: OrderStatus }) => nextStatuses(o.status).filter((s) => s !== 'cancelled' && !(o.ship && s === 'ready'));
   let copied = $state('');
+  let cancelling = $state('');
   async function copyAddress(o: { number: string; customer_name: string; ship_address: string }) {
     await navigator.clipboard?.writeText(`${o.customer_name}\n${o.ship_address}`);
     copied = o.number;
@@ -119,25 +120,27 @@
     {/if}
   </div>
 {/if}
-{#if data.mailOff}<p class="help" role="note">Order emails aren’t turned on yet. Your orders still show here.</p>{/if}
+{#if data.mailOff && data.show === 'open'}<p class="help" role="note">Order emails aren’t turned on yet. Your orders still show here. <a href="/admin/store#emails">Turn them on</a></p>{/if}
 
 {#snippet row(o: (typeof data.orders)[number])}
   {@const pic = o.items.find((item) => item.photo_key)?.photo_key}
   {@const track = o.ship ? trackingInfo(o.tracking) : null}
   {@const gift = o.kind === 'gift_card'}
   {@const giftCode = data.giftCodes[o.number]}
-  {@const fees = [o.ship ? (o.shipping_cents > 0 ? `shipping ${money(o.shipping_cents)}` : 'free shipping') : '', o.tax_cents > 0 ? `sales tax ${money(o.tax_cents)}` : '', gift ? 'nothing to ship' : ''].filter(Boolean)}
-  <li class="order">
+  {@const paidFees = [o.ship && o.shipping_cents > 0 ? `shipping ${money(o.shipping_cents)}` : '', o.tax_cents > 0 ? `sales tax ${money(o.tax_cents)}` : ''].filter(Boolean)}
+  {@const fees = [paidFees.length ? `includes ${paidFees.join(', ')}` : '', o.ship && o.shipping_cents === 0 ? 'free shipping' : ''].filter(Boolean)}
+  {@const neverPaid = o.status === 'cancelled' && !o.paid_at && o.cancel_reason !== 'Cancelled by the store.'}
+  <li class="order" id="order-{o.number}">
     <div class="ohead">
       {#if pic}<img class="thumb" src={photoSrc(pic, 'thumb', false)} alt="" loading="lazy" />{:else if gift}<span class="thumb gifttile" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M5 12v8h14v-8M12 8v12M12 8c-1.5-3.5-6-3.5-5-1 .6 1.4 3 1 5 1zM12 8c1.5-3.5 6-3.5 5-1-.6 1.4-3 1-5 1z" /></svg></span>{:else}<span class="thumb nophoto">No photo</span>{/if}
       <div class="grow">
         <div class="namerow">
-          <span class="title">{o.number}</span><span class="pill {o.status}" class:sent={gift && o.status === 'picked_up'}>{gift && o.status === 'picked_up' ? 'Gift card sent' : (o.ship && shipLabel[o.status]) || label[o.status]}</span>{#if o.is_test}<span class="pill">Test</span>{/if}{#if o.refunded_cents > 0}<span class="pill">Refunded {money(o.refunded_cents)}</span>{/if}
+          <span class="title">{o.number}</span>{#if neverPaid}<span class="pill neverpaid">Never paid</span>{:else}<span class="pill {o.status}" class:sent={gift && o.status === 'picked_up'}>{gift && o.status === 'picked_up' ? 'Gift card sent' : (o.ship && shipLabel[o.status]) || label[o.status]}</span>{/if}{#if o.is_test}<span class="pill">Test</span>{/if}{#if o.refunded_cents > 0}<span class="pill">Refunded {money(o.refunded_cents)}</span>{/if}
           <span class="when">{data.waiting[o.number] ?? shortDay(o.created_at)}</span>
         </div>
         <div class="oitems">{#each o.items as item, i}{i ? ', ' : ''}{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}{/each}</div>
-        {#if gift && giftCode}<div class="ogift">Code <a class="olink gcode" href="/admin/gift-cards?q={giftCode}">{giftCode}</a></div>{/if}
-        <div class="meta omoney"><b>Total {money(o.total_cents + o.gift_card_cents)}</b>{#if o.gift_card_cents > 0}{' · '}Gift card {money(o.gift_card_cents)}{' · '}Card {money(o.total_cents)}{/if}{#if fees.length}{' '}<small>({fees.join(', ')})</small>{/if}</div>
+        {#if gift && (giftCode || data.giftFor[o.number])}<div class="ogift">{#if giftCode}Code <a class="olink gcode" href="/admin/gift-cards?q={giftCode}">{giftCode}</a>{/if}{#if giftCode && data.giftFor[o.number]}{' · '}{/if}{#if data.giftFor[o.number]}For {data.giftFor[o.number]}{/if}</div>{/if}
+        <div class="meta omoney"><b>Total {money(o.total_cents + o.gift_card_cents)}</b>{#if fees.length}{' '}<small>({fees.join(', ')})</small>{/if}{#if o.gift_card_cents > 0}{' · '}{neverPaid ? 'Gift card' : 'Paid with gift card'} {money(o.gift_card_cents)}{#if o.total_cents > 0}{' and card '}{money(o.total_cents)}{/if}{/if}</div>
       </div>
     </div>
     <div class="obody">
@@ -177,20 +180,26 @@
           </form>
         {/if}
         {#if nextStatuses(o.status).includes('cancelled')}
-          <form
-            class="cancelform"
-            method="post"
-            action="?/move"
-            use:enhance={({ cancel }) => {
-              if (!confirm(`Cancel ${o.number}? This does not give the money back. If the customer paid, refund them in Square too.`)) cancel();
-              return keep();
-            }}
-          >
-            <input type="hidden" name="number" value={o.number} /><input type="hidden" name="to" value="cancelled" />
-            <button class="sbtn warn" type="submit">Cancel order</button>
-          </form>
+          {#if cancelling !== o.number}<div class="cancelform"><button class="sbtn warn" type="button" onclick={() => (cancelling = o.number)}>Cancel order</button></div>{/if}
         {/if}
       </div>
+    {/if}
+    {#if cancelling === o.number && nextStatuses(o.status).includes('cancelled')}
+      <form
+        class="oconfirm"
+        method="post"
+        action="?/move"
+        use:enhance={() =>
+          async ({ result, update }) => {
+            await keep()({ result, update });
+            if (result.type !== 'error') cancelling = '';
+          }}
+      >
+        <input type="hidden" name="number" value={o.number} /><input type="hidden" name="to" value="cancelled" />
+        <p><b>Cancel {o.number}?</b> This does not give the money back. If the customer paid, refund them in Square too.</p>
+        <button class="sbtn warn" type="submit">Yes, cancel it</button>
+        <button class="sbtn" type="button" onclick={() => (cancelling = '')}>Keep it</button>
+      </form>
     {/if}
   </li>
 {/snippet}

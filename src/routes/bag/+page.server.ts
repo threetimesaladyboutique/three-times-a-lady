@@ -1,6 +1,7 @@
 import { redirect, type Cookies } from '@sveltejs/kit';
 import { BAG_COOKIE, bagKey, bagLines, fitsCookie, serializeBag, setQuantity, subtotal, type Bag } from '$lib/server/bag';
 import { byIds } from '$lib/server/catalog';
+import { settleBag } from '../bagOrder.server';
 import type { Actions, PageServerLoad } from './$types';
 
 function saveBag(cookies: Cookies, bag: Bag): void {
@@ -8,6 +9,7 @@ function saveBag(cookies: Cookies, bag: Bag): void {
 }
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
+  await settleBag(locals, cookies);
   const { lines, notes, bag } = await bagLines(locals.db, locals.bag, locals.settings);
   if (serializeBag(bag) !== serializeBag(locals.bag)) saveBag(cookies, bag);
   const full = url.searchParams.has('full') ? ['Your bag is full, so we couldn’t add that one. Check out with what’s here first, or take something out to make room.'] : [];

@@ -4,9 +4,10 @@ import { cardForOrder } from '$lib/server/giftCards';
 import { paymentUrl } from '$lib/server/payments';
 import { squarePaidReference } from '$lib/server/square';
 import { tellOwnerAboutOrder } from '$lib/server/orderEmail';
+import { emptyBagFor } from '../../bagOrder.server';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params, url, platform }) => {
+export const load: PageServerLoad = async ({ locals, params, url, platform, cookies }) => {
   const key = url.searchParams.get('key');
   let order = key ? await findOrder(locals.db, params.number, key) : null;
   if (!order) error(404, 'We couldn’t find that order.');
@@ -22,8 +23,10 @@ export const load: PageServerLoad = async ({ locals, params, url, platform }) =>
     }
   }
   const card = order.kind === 'gift_card' && isPaid(order) ? await cardForOrder(locals.db, order.id) : null;
+  const emptied = emptyBagFor(locals, cookies, order);
   return {
     order,
+    ...(emptied ? { bagCount: 0 } : {}),
     payUrl: order.status === 'pending_payment' ? paymentUrl(order) : null,
     giftCard: card && card.status !== 'pending' ? { code: card.code, amount_cents: card.amount_cents, balance_cents: card.balance_cents, to_name: card.to_name, message: card.message, void: card.status === 'void' } : null,
   };
