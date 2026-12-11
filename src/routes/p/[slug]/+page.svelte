@@ -78,6 +78,7 @@
                     const want = e.currentTarget.value.toLowerCase();
                     const at = p.photos.findIndex((ph) => ph.color.toLowerCase() === want);
                     if (at >= 0) current = at;
+                    else if (p.photos[current]?.color) current = 0;
                   }}
                   required aria-invalid={data.pickColor ? 'true' : undefined} aria-describedby={data.pickColor ? 'color-needed' : undefined}>
                   <option value="" selected disabled>Choose a color</option>
