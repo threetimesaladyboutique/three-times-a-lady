@@ -32,7 +32,7 @@ export const load: PageServerLoad = async ({ locals }) => {
     home: { hero_title: s.home.hero_title, hero_script: s.home.hero_script, hero_text: s.home.hero_text },
     contact: pick(s.store, CONTACT_KEYS),
     gift: { gift_cards_on: s.store.gift_cards_on, gift_card_text: s.store.gift_card_text },
-    pickup: { pickup_instructions: s.fulfillment.pickup_instructions, shipping_on: s.fulfillment.shipping_on, pickup_on: s.fulfillment.pickup_on !== false, shipping_price: s.fulfillment.shipping_price ? String(s.fulfillment.shipping_price) : '', free_shipping_over: s.fulfillment.free_shipping_over ? String(s.fulfillment.free_shipping_over) : '', shipping_note: s.fulfillment.shipping_note, returns: s.policies.returns, taxes: s.policies.taxes, collect_sales_tax: s.fulfillment.collect_sales_tax, made_to_order: s.catalog.made_to_order, lead_time: s.catalog.lead_time, show_sold: s.catalog.show_sold },
+    pickup: { pickup_instructions: s.fulfillment.pickup_instructions, shipping_on: s.fulfillment.shipping_on, pickup_on: s.fulfillment.pickup_on !== false, shipping_price: s.fulfillment.shipping_price ? String(s.fulfillment.shipping_price) : '', free_shipping_over: s.fulfillment.free_shipping_over ? String(s.fulfillment.free_shipping_over) : '', shipping_note: s.fulfillment.shipping_note, returns: s.policies.returns, taxes: s.policies.taxes, collect_sales_tax: s.fulfillment.collect_sales_tax, made_to_order: s.catalog.made_to_order, lead_time: s.catalog.lead_time, show_sold: s.catalog.show_sold, online_only: s.store.online_only === true },
   };
 };
 
@@ -186,16 +186,18 @@ export const actions: Actions = {
     ownerOnly(locals);
     const f = await request.formData();
     const t = texts(f, ['pickup_instructions', 'returns', 'taxes', 'lead_time', 'shipping_price', 'free_shipping_over', 'shipping_note'] as const);
-    const pickup = { ...t, made_to_order: f.get('made_to_order') === 'on', show_sold: f.get('show_sold') === 'on', shipping_on: f.get('shipping_on') === 'on', pickup_on: f.get('pickup_on') === 'on', collect_sales_tax: f.get('collect_sales_tax') === 'on' };
+    const pickup = { ...t, made_to_order: f.get('made_to_order') === 'on', show_sold: f.get('show_sold') === 'on', shipping_on: f.get('shipping_on') === 'on', pickup_on: f.get('pickup_on') === 'on' && f.get('online_only') !== 'on', collect_sales_tax: f.get('collect_sales_tax') === 'on', online_only: f.get('online_only') === 'on' };
     const dollars = (text: string) => (text === '' ? 0 : Number(text.replace(/[$,\s]/g, '')));
     const price = dollars(t.shipping_price);
     const freeOver = dollars(t.free_shipping_over);
     if (!Number.isFinite(price) || !Number.isFinite(freeOver)) return fail(422, { problem: 'Type the shipping amounts as dollars, like 9.95.', pickup });
+    if (pickup.online_only && (!pickup.shipping_on || !(price > 0))) return fail(422, { problem: 'An online-only shop needs shipping turned on with a price.', pickup });
     return settled(
       await saveSections(locals.db, 'shipping, taxes and returns', [
         ['fulfillment', { collect_sales_tax: pickup.collect_sales_tax, pickup_instructions: t.pickup_instructions, pickup_on: pickup.pickup_on, shipping_on: pickup.shipping_on, shipping_price: price, free_shipping_over: freeOver, shipping_note: t.shipping_note }],
         ['policies', { returns: t.returns, taxes: t.taxes }],
         ['catalog', { made_to_order: pickup.made_to_order, lead_time: t.lead_time, show_sold: pickup.show_sold }],
+        ['store', { online_only: pickup.online_only }],
       ]),
       { pickup },
     );

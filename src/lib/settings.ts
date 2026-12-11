@@ -110,7 +110,12 @@ export function shippingOffered(s: Settings): boolean {
   return s.fulfillment.shipping_on === true && typeof s.fulfillment.shipping_price === 'number' && s.fulfillment.shipping_price > 0;
 }
 
+export function onlineOnly(s: Settings): boolean {
+  return s.store.online_only === true && shippingOffered(s);
+}
+
 export function pickupOffered(s: Settings): boolean {
+  if (onlineOnly(s)) return false;
   return s.fulfillment.pickup_on !== false || !shippingOffered(s);
 }
 

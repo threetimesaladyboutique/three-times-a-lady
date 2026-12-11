@@ -12,6 +12,7 @@
     ['/admin/purses', 'Purses'],
     ['/admin/styles', 'Styles'],
     ['/admin/gift-cards', 'Gift cards'],
+    ['/admin/emails', 'Email list'],
     ['/admin/store', 'Store info'],
     ['/admin/page', 'Page editor'],
     ['/admin/changes', 'Recent changes'],
@@ -50,6 +51,7 @@
           <a href="/admin/purses" aria-current={here('/admin/purses')}>Purses</a>
           <a href="/admin/styles" aria-current={here('/admin/styles')}>Styles</a>
           <a href="/admin/gift-cards" aria-current={here('/admin/gift-cards')}>Gift cards</a>
+          <a href="/admin/emails" aria-current={here('/admin/emails')}>Email list</a>
           <a href="/admin/store" aria-current={here('/admin/store')}>Store info</a>
           <a href="/admin/page" aria-current={here('/admin/page')}>Page editor</a>
           <a href="/admin/changes" aria-current={here('/admin/changes')}>Changes</a>

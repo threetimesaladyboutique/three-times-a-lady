@@ -1,10 +1,38 @@
 <script lang="ts">
-  import { directionsUrl, streetLine, telHref, upcomingClosures, type Settings } from '$lib/settings';
+  import { directionsUrl, onlineOnly, streetLine, telHref, upcomingClosures, type Settings } from '$lib/settings';
+  import EmailSignup from './EmailSignup.svelte';
 
   let { s, today }: { s: Settings; today: string } = $props();
   const closures = $derived(upcomingClosures(s, today));
 </script>
 
+{#if onlineOnly(s)}
+<section id="visit" data-part="visit">
+  <div class="wrap">
+    <div class="head">
+      <p class="eyebrow">Now online only</p>
+      <h2>Shop with us <span class="script pk">online</span></h2>
+      <p class="sub">Every purse ships straight to your door. Questions about a purse or an order? We would love to hear from you.</p>
+    </div>
+    <div class="visit">
+      <div class="box">
+        <h3>Get in touch</h3>
+        {#if s.store.phone}
+          <p style="margin:0;color:var(--mute);font-size:13px;letter-spacing:.16em;text-transform:uppercase">Call or text</p>
+          <a class="big" href={telHref(s)}>{s.store.phone}</a>
+        {/if}
+        <div class="row" style="margin-top:18px">
+          <a class="btn btn-hot" href="/#shop">Shop the purses</a>
+          {#if s.store.facebook_url}<a class="btn btn-line" href={s.store.facebook_url} target="_blank" rel="noopener">Find us on Facebook</a>{/if}
+        </div>
+      </div>
+      <div class="box dark">
+        <EmailSignup tone="dark" source="contact" />
+      </div>
+    </div>
+  </div>
+</section>
+{:else}
 <section id="visit" data-part="visit">
   <div class="wrap">
     <div class="head">
@@ -41,3 +69,4 @@
     </div>
   </div>
 </section>
+{/if}

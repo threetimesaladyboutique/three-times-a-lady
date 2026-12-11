@@ -5,6 +5,7 @@ import { ownerOnly } from '$lib/server/owner/sessions';
 import { publicOrigin } from '$lib/server/mcp/env';
 import { CHANGE_GUIDE } from '$lib/server/mcp/tools';
 import { orderEmailsOff } from '$lib/server/orderEmail';
+import { tellShopperItShipped } from '$lib/server/shopperEmail';
 import { TODAY_STEPS, todayList, waitingText } from '$lib/server/today';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -55,7 +56,8 @@ export const actions: Actions = {
       if (order.ship && to === 'picked_up' && tracking) order = await setTracking(locals.db, order.number, tracking);
       const undo = from && BACK_TO.includes(from) ? { action: '?/moveBack', fields: { number: order.number, from, to } } : undefined;
       const said = order.ship && to === 'picked_up' ? 'marked shipped' : order.ship && to === 'ordered' ? 'marked ordered, shipping to the customer' : order.ship && to === 'ready' ? 'marked here, ready to ship' : SAID[to];
-      return { done: `${order.number}: ${said}.`, undo };
+      const emailed = to === 'picked_up' ? await tellShopperItShipped(platform!.env, locals.settings, locals.db, order) : '';
+      return { done: `${order.number}: ${said}.${emailed ? ` ${emailed}` : ''}`, undo };
     } catch (e) {
       return fail(409, { problem: (e as Error).message });
     }

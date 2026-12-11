@@ -16,6 +16,7 @@
       "gift_card_url": "",
       "gift_card_text": "",
       "gift_cards_on": false,
+      "online_only": false,
       "award_text": "",
       "order_prefix": "SHOP-",
       "notify_emails": [],

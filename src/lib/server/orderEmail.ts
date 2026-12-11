@@ -7,7 +7,7 @@ import { morningEmail, type Today } from './today';
 
 export type OrderMail = { to: string[]; from: string; subject: string; text: string };
 export type Mailer = { send(message: OrderMail): Promise<unknown> };
-export type MailEnv = { EMAIL?: unknown; ORDER_EMAIL_FROM?: string; PUBLIC_URL: string };
+export type MailEnv = { EMAIL?: unknown; ORDER_EMAIL_FROM?: string; RESEND_API_KEY?: string; RESEND_API_URL?: string; NEWS_DAILY_CAP?: string; PUBLIC_URL: string };
 
 export function senderAddress(env: Pick<MailEnv, 'ORDER_EMAIL_FROM'>, s?: Settings): string | null {
   return env.ORDER_EMAIL_FROM?.trim() || s?.store.order_email_from?.trim() || null;

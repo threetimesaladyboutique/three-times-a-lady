@@ -139,6 +139,7 @@
 
 <section class="apanel" aria-labelledby="hours">
 <h2 id="hours">Hours</h2>
+{#if pickup.online_only}<p class="help">Your shop is set to online only, so these hours don’t show on your website.</p>{/if}
 <form method="post" action="?/hours" class="stack" use:enhance={keep}>
   {#key JSON.stringify(hours)}
     <RowsEditor rows={hours} what="hours row" addLabel="Add a row" columns={[{ name: 'label', label: 'Days', placeholder: 'Monday – Friday', maxlength: 60 }, { name: 'value', label: 'Hours', placeholder: '10 AM – 5 PM', maxlength: 60 }]} />
@@ -167,6 +168,8 @@
   <label class="check"><input type="checkbox" name="made_to_order" checked={pickup.made_to_order} /> Purses are ordered for each customer</label>
   <div class="field"><label for="lead-time">How long they take</label><input id="lead-time" name="lead_time" value={pickup.lead_time} maxlength="60" aria-describedby="lead-hint" /><span class="hint" id="lead-hint">Like: 2–3 weeks</span></div>
   <label class="check"><input type="checkbox" name="show_sold" checked={pickup.show_sold} /> Keep sold purses on the site, marked Sold</label>
+  <h3 class="sub">Online only</h3>
+  <label class="check"><input type="checkbox" name="online_only" checked={pickup.online_only} /> My shop is online only (hides my address, hours and the Visit section, and turns off store pickup)</label>
   <h3 class="sub">Pickup</h3>
   <label class="check pickup-switch"><input type="checkbox" name="pickup_on" checked={pickup.pickup_on} /> Offer store pickup at checkout</label>
   <div class="field"><label for="pickup-text">Pickup instructions <span class="hint">(shown at checkout when pickup is offered)</span></label><textarea id="pickup-text" name="pickup_instructions" rows="3" maxlength="1000">{pickup.pickup_instructions}</textarea></div>
