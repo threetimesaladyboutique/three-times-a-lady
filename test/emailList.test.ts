@@ -7,6 +7,11 @@ beforeEach(async () => {
 });
 
 describe('signing up for the email list', () => {
+  it('never lets a shopper sign up as if the owner added them', async () => {
+    await signUp(db, { email: 'sneaky@example.com', source: 'owner' });
+    expect((await subscriberByEmail(db, 'sneaky@example.com'))!.source).toBe('website');
+  });
+
   it('saves a lowercased email once, however many times they sign up', async () => {
     expect(await signUp(db, { email: '  Dana@Example.com ', name: ' Dana ', source: 'footer' })).toEqual({ joined: true });
     expect(await signUp(db, { email: 'dana@example.com', name: '', source: 'home' })).toEqual({ joined: true });

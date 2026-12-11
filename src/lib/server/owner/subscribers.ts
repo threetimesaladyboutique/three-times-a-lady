@@ -54,7 +54,7 @@ export async function signUp(db: D1Database, form: SignupForm): Promise<{ joined
   if (!email) throw new SignupProblem('Please enter an email address like name@example.com.');
   const recent = await db.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE created_at > datetime('now', '-10 minutes') AND source != 'owner'").first<{ n: number }>();
   if ((recent?.n ?? 0) >= SIGNUP_BURST && !(await subscriberByEmail(db, email))) throw new SignupProblem('We’re getting a lot of sign-ups right now. Please try again in a few minutes.');
-  await join(db, email, cleanName(form.name), cleanSource(form.source, 'website'));
+  await join(db, email, cleanName(form.name), publicOnly(cleanSource(form.source, 'website')));
   return { joined: true };
 }
 
@@ -126,4 +126,8 @@ export const ONE_CLICK_PATH = '/unsubscribe/one-click';
 export async function oneClickUnsubscribe(db: D1Database, url: URL): Promise<Response> {
   await unsubscribe(db, url.searchParams.get('t') ?? '');
   return new Response('You are unsubscribed.', { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+function publicOnly(source: string): string {
+  return source === 'owner' ? 'website' : source;
 }

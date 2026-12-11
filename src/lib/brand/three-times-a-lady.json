@@ -40,11 +40,11 @@
       "seal_text": "BEST BOUTIQUE · NE ARKANSAS · 2026 ·",
       "ticks": [
         "Ready in 2–3 weeks",
-        "Free pickup in Jonesboro"
+        "Shipped to your door"
       ],
       "ribbon": [
         "Order online",
-        "Pick up in Jonesboro",
+        "Shipped to your door",
         "Voted Best Boutique in Northeast Arkansas 2026",
         "Three Times a Lady"
       ],
@@ -56,8 +56,8 @@
         },
         {
           "icon": "bag",
-          "title": "Free pickup in Jonesboro",
-          "text": "We let you know the day it’s ready"
+          "title": "Shipped to your door",
+          "text": "Order online and we send it straight to you"
         },
         {
           "icon": "heart",
