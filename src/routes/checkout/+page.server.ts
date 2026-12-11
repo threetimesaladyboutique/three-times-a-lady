@@ -5,9 +5,10 @@ import { arkansasRate, assetTables, TaxAddressProblem, taxCents } from '$lib/ser
 import { storeToday } from '$lib/dates';
 import { pickupOffered, shippingCents } from '$lib/settings';
 import { orderUrl, paymentDriver, paymentUrl, testPaymentsOn } from '$lib/server/payments';
-import { cardProblem, findCard, holdCard, releaseStaleHolds, type GiftCard } from '$lib/server/giftCards';
+import { cardProblem, findCard, holdCard, releaseStaleHolds, testCardProblem, type GiftCard } from '$lib/server/giftCards';
 import { tellOwnerAboutOrder } from '$lib/server/orderEmail';
-import { createPaymentLink, squareLive } from '$lib/server/square';
+import { createPaymentLink, deletePaymentLink, squareLive, squarePaidReference } from '$lib/server/square';
+import type { Settings } from '$lib/settings';
 import { publicOrigin } from '$lib/server/mcp/env';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -53,13 +54,10 @@ export const actions: Actions = {
     if (giftCode) {
       card = s.store.gift_cards_on ? await findCard(locals.db, giftCode) : null;
       if (card) {
-        for (const id of await releaseStaleHolds(locals.db, card.id)) {
-          const stale = await findOrderById(locals.db, id);
-          if (stale) await cancelUnpaid(locals.db, stale, 'A newer checkout used the same gift card.');
-        }
+        await freeStaleHolds(locals.db, env, s, card.id);
         card = await findCard(locals.db, card.code);
       }
-      const problem = cardProblem(card);
+      const problem = cardProblem(card) ?? testCardProblem(card!, testPaymentsOn(env) || !squareLive(env));
       if (problem) return fail(422, { customer: typed, errors: { ...errors, gift_code: problem } });
       giftCents = Math.min(card!.balance_cents, subtotal(lines) + (ship ? (shipCost ?? 0) : 0) + tax.tax_cents);
     }
@@ -71,7 +69,7 @@ export const actions: Actions = {
       console.error('Checkout is not set up', e instanceof Error ? e.message : e);
       return fail(503, { customer: typed, errors: {} as typeof errors, payProblem: 'Card checkout is being set up right now. Your bag is safe. Please call the store to order, or try again later.' });
     }
-    const isTest = driver === 'test' || (driver === 'gift_card' ? testPaymentsOn(env) || !squareLive(env) : !squareLive(env));
+    const isTest = driver === 'test' || testPaymentsOn(env) || !squareLive(env);
     let order = await createOrder(locals.db, locals.settings, lines, customer, driver, isTest, {
       ship,
       ship_address: ship ? shipping.address : '',
@@ -95,7 +93,7 @@ export const actions: Actions = {
         if (squareTax === null || Math.abs(squareTax - order.tax_cents) > lines.length + 2 || (link.totalCents !== null && link.totalCents !== expected) || (order.gift_card_cents > 0 && link.totalCents === null)) {
           throw new Error(`Square total ${link.totalCents} (tax ${link.taxCents}) does not match order ${order.number} total ${order.total_cents} (tax ${order.tax_cents})`);
         }
-        order = await setPaymentLink(locals.db, order, link.orderId, link.url, squareTax);
+        order = await setPaymentLink(locals.db, order, link.orderId, link.url, squareTax, link.linkId);
       } catch (e) {
         console.error('Square payment link failed', order.number, e instanceof Error ? e.message : e);
         const restored = await cancelUnpaid(locals.db, order, 'Card checkout could not start.');
@@ -107,3 +105,24 @@ export const actions: Actions = {
     redirect(303, paymentUrl(order)!);
   },
 };
+
+async function freeStaleHolds(db: D1Database, env: App.Platform['env'], s: Settings, cardId: number): Promise<void> {
+  for (const id of await releaseStaleHolds(db, cardId)) {
+    const stale = await findOrderById(db, id);
+    if (!stale) continue;
+    try {
+      if (stale.payment_driver === 'square') {
+        if (!stale.provider_order_id || !stale.provider_link_id || !env.SQUARE_ACCESS_TOKEN) continue;
+        const ref = await squarePaidReference(env, stale.provider_order_id, stale.total_cents);
+        if (ref) {
+          if (await markPaid(db, stale, ref)) console.log(await tellOwnerAboutOrder(env, s, stale));
+          continue;
+        }
+        await deletePaymentLink(env, stale.provider_link_id);
+      }
+      await cancelUnpaid(db, stale, 'A newer checkout used the same gift card.');
+    } catch (e) {
+      console.error('Could not free gift card hold', stale.number, e instanceof Error ? e.message : e);
+    }
+  }
+}

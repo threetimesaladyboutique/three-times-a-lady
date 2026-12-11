@@ -13,7 +13,8 @@ CREATE TABLE gift_cards (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   activated_at TEXT,
   voided_at TEXT,
-  void_reason TEXT NOT NULL DEFAULT ''
+  void_reason TEXT NOT NULL DEFAULT '',
+  is_test INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX gift_cards_order ON gift_cards(order_id);
 
@@ -30,3 +31,4 @@ CREATE INDEX gift_card_uses_order ON gift_card_uses(order_id);
 
 ALTER TABLE orders ADD COLUMN kind TEXT NOT NULL DEFAULT 'goods';
 ALTER TABLE orders ADD COLUMN gift_card_cents INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN provider_link_id TEXT;

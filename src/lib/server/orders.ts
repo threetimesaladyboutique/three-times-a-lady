@@ -2,7 +2,7 @@ import type { Settings } from '$lib/settings';
 import { moneyShort } from '$lib/money';
 import { bagKey, lineName, subtotal, type Bag, type BagLine } from './bag';
 import { cleanTracking } from '$lib/tracking';
-import { activateCardsFor, releaseStatements } from './giftCards';
+import { activateStatement, releaseStatements } from './giftCards';
 
 import { nextStatuses, type OrderStatus } from '$lib/orderStatus';
 export { nextStatuses, type OrderStatus };
@@ -26,6 +26,7 @@ export type Order = {
   payment_reference: string | null;
   provider_order_id: string | null;
   provider_pay_url: string | null;
+  provider_link_id: string | null;
   refunded_cents: number;
   ship: boolean;
   shipping_cents: number;
@@ -171,24 +172,22 @@ async function withItems(db: D1Database, row: OrderRow): Promise<Order> {
   return { ...row, is_test: row.is_test === 1, ship: row.ship === 1, items: results };
 }
 
-export async function setPaymentLink(db: D1Database, order: Order, providerOrderId: string, payUrl: string, taxCents = order.tax_cents): Promise<Order> {
+export async function setPaymentLink(db: D1Database, order: Order, providerOrderId: string, payUrl: string, taxCents = order.tax_cents, linkId: string | null = null): Promise<Order> {
   const total = order.subtotal_cents + order.shipping_cents + taxCents - order.gift_card_cents;
   await db
-    .prepare("UPDATE orders SET provider_order_id = ?, provider_pay_url = ?, tax_cents = ?, total_cents = ? WHERE id = ? AND status = 'pending_payment'")
-    .bind(providerOrderId, payUrl, taxCents, total, order.id)
+    .prepare("UPDATE orders SET provider_order_id = ?, provider_pay_url = ?, provider_link_id = ?, tax_cents = ?, total_cents = ? WHERE id = ? AND status = 'pending_payment'")
+    .bind(providerOrderId, payUrl, linkId, taxCents, total, order.id)
     .run();
-  return { ...order, provider_order_id: providerOrderId, provider_pay_url: payUrl, tax_cents: taxCents, total_cents: total };
+  return { ...order, provider_order_id: providerOrderId, provider_pay_url: payUrl, provider_link_id: linkId, tax_cents: taxCents, total_cents: total };
 }
 
 export async function markPaid(db: D1Database, order: Order, reference: string): Promise<boolean> {
-  const res = await db
-    .prepare("UPDATE orders SET status = 'paid', paid_at = datetime('now'), payment_reference = ? WHERE id = ? AND status = 'pending_payment'")
-    .bind(reference, order.id)
-    .run();
-  if (res.meta.changes !== 1) return false;
-  await activateCardsFor(db, order.id);
-  if (order.kind === 'gift_card') await db.prepare("UPDATE orders SET status = 'picked_up', picked_up_at = datetime('now') WHERE id = ? AND status = 'paid'").bind(order.id).run();
-  return true;
+  const [res] = await db.batch([
+    db.prepare("UPDATE orders SET status = 'paid', paid_at = datetime('now'), payment_reference = ? WHERE id = ? AND status = 'pending_payment'").bind(reference, order.id),
+    activateStatement(db, order.id),
+    db.prepare("UPDATE orders SET status = 'picked_up', picked_up_at = datetime('now') WHERE id = ? AND status = 'paid' AND kind = 'gift_card'").bind(order.id),
+  ]);
+  return res.meta.changes === 1;
 }
 
 export async function cancelUnpaid(db: D1Database, order: Order, reason: string): Promise<Bag | null> {
