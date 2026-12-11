@@ -498,3 +498,5 @@ form .leadbox{margin:0 0 14px}
 .giftcode .code{font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;margin:12px 0;user-select:all;word-break:break-all}
 .giftcode.void{opacity:.55;text-decoration:line-through}
 @media print{header,footer,.promo,.btn{display:none!important}}
+[data-look=lady] .hero.dark .ribbon{z-index:1}
+[data-look=lady] .hero.dark:has(.ribbon):after{bottom:72px}
