@@ -169,6 +169,9 @@ export async function applySquareEvent(db: D1Database, event: SquareEvent, refer
     await db.batch([
       db.prepare('INSERT OR IGNORE INTO payment_refunds (refund_id, order_id, amount_cents) VALUES (?, ?, ?)').bind(refund.id, order.id, amount),
       db.prepare('UPDATE orders SET refunded_cents = (SELECT COALESCE(SUM(amount_cents), 0) FROM payment_refunds WHERE order_id = ?) WHERE id = ?').bind(order.id, order.id),
+      db
+        .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void' AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND kind = 'gift_card')")
+        .bind(`Refunded in Square (order ${order.number}).`, order.id, order.id),
     ]);
     return `order ${order.number} refund ${refund.id} recorded`;
   }

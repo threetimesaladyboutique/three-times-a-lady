@@ -188,10 +188,12 @@ export function releaseStatements(db: D1Database, orderId: number): D1PreparedSt
     db
       .prepare(
         `UPDATE gift_cards SET balance_cents = balance_cents + (SELECT COALESCE(SUM(amount_cents), 0) FROM gift_card_uses WHERE card_id = gift_cards.id AND order_id = ? AND released_at IS NULL)
-         WHERE id IN (SELECT card_id FROM gift_card_uses WHERE order_id = ? AND released_at IS NULL)`,
+         WHERE id IN (SELECT card_id FROM gift_card_uses WHERE order_id = ? AND released_at IS NULL) AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'cancelled')`,
       )
+      .bind(orderId, orderId, orderId),
+    db
+      .prepare("UPDATE gift_card_uses SET released_at = datetime('now') WHERE order_id = ? AND released_at IS NULL AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'cancelled')")
       .bind(orderId, orderId),
-    db.prepare("UPDATE gift_card_uses SET released_at = datetime('now') WHERE order_id = ? AND released_at IS NULL").bind(orderId),
   ];
 }
 

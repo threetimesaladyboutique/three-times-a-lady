@@ -319,6 +319,18 @@ describe('a Square checkout left holding a gift card', () => {
   });
 });
 
+describe('refunding a gift card sale', () => {
+  it('voids the card when Square refunds it', async () => {
+    const { applySquareEvent } = await import('$lib/server/square');
+    const { redirect } = await act(giftActions.buy, [['amount', '25'], ...shopper]);
+    const order = await orderFrom(redirect!);
+    await db.prepare("UPDATE orders SET payment_driver = 'square', provider_order_id = 'SQ-REF' WHERE id = ?").bind(order.id).run();
+    await markPaid(db, (await findOrderById(db, order.id))!, 'PAY-REF');
+    await applySquareEvent(db, { type: 'refund.updated', data: { object: { refund: { id: 'R1', status: 'COMPLETED', order_id: 'SQ-REF', payment_id: 'PAY-REF', amount_money: { amount: 2500 } } } } });
+    expect(await cardForOrder(db, order.id)).toMatchObject({ status: 'void' });
+  });
+});
+
 describe('gift cards in the store manager', () => {
   it('lists cards with what they were used on, makes one, and voids one', async () => {
     const made = (

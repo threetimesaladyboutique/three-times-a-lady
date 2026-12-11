@@ -191,12 +191,11 @@ export async function markPaid(db: D1Database, order: Order, reference: string):
 }
 
 export async function cancelUnpaid(db: D1Database, order: Order, reason: string): Promise<Bag | null> {
-  const res = await db
-    .prepare("UPDATE orders SET status = 'cancelled', cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ? AND status = 'pending_payment'")
-    .bind(reason, order.id)
-    .run();
+  const [res] = await db.batch([
+    db.prepare("UPDATE orders SET status = 'cancelled', cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ? AND status = 'pending_payment'").bind(reason, order.id),
+    ...releaseStatements(db, order.id),
+  ]);
   if (res.meta.changes !== 1) return null;
-  await db.batch(releaseStatements(db, order.id));
   const { results } = await db
     .prepare('SELECT product_id, color, quantity FROM order_items WHERE order_id = ? AND product_id IS NOT NULL')
     .bind(order.id)
