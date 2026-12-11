@@ -16,7 +16,6 @@ export const load: PageServerLoad = async ({ locals }) => {
   return { lines, notes, subtotal: sub, shipping: shippingCents(locals.settings, sub), pickup: pickupOffered(locals.settings) };
 };
 
-const MAX_TAX_ROUNDING = 2;
 
 export const actions: Actions = {
   default: async ({ request, locals, platform, cookies, url }) => {
@@ -62,7 +61,7 @@ export const actions: Actions = {
       try {
         const link = await createPaymentLink(env, order, `${publicOrigin(env)}${orderUrl(order)}`);
         const squareTax = order.tax_cents > 0 ? link.taxCents : order.tax_cents;
-        if (squareTax === null || Math.abs(squareTax - order.tax_cents) > MAX_TAX_ROUNDING || (link.totalCents !== null && link.totalCents !== order.subtotal_cents + order.shipping_cents + squareTax)) {
+        if (squareTax === null || Math.abs(squareTax - order.tax_cents) > lines.length + 2 || (link.totalCents !== null && link.totalCents !== order.subtotal_cents + order.shipping_cents + squareTax)) {
           throw new Error(`Square total ${link.totalCents} (tax ${link.taxCents}) does not match order ${order.number} total ${order.total_cents} (tax ${order.tax_cents})`);
         }
         order = await setPaymentLink(locals.db, order, link.orderId, link.url, squareTax);

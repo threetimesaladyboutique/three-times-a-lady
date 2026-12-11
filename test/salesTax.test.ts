@@ -34,6 +34,7 @@ describe('Arkansas sales tax by address', () => {
   it('adds no tax outside Arkansas and refuses a ZIP that is not in Arkansas', async () => {
     expect(await arkansasRate(real, { line1: '1 Main St', city: 'Memphis', state: 'tn', zip: '38103' }, day)).toMatchObject({ rate: 0, how: 'out_of_state' });
     await expect(arkansasRate(real, { line1: '1 Main St', city: 'Memphis', state: 'AR', zip: '38103' }, day)).rejects.toBeInstanceOf(TaxAddressProblem);
+    await expect(arkansasRate(real, { line1: '2111 Race St', city: 'Jonesboro', state: 'TX', zip: '72401' }, day)).rejects.toBeInstanceOf(TaxAddressProblem);
   });
 
   it('uses each rate only between its start and end dates', () => {

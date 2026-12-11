@@ -49,9 +49,12 @@ export function combinedRate(t: RateTable, county: string, city: string, day: st
 export class TaxAddressProblem extends Error {}
 
 export async function arkansasRate(tables: TaxTables, address: TaxAddress, day: string): Promise<TaxRate> {
-  if (address.state.trim().toUpperCase() !== 'AR') return { rate: 0, how: 'out_of_state', county: '', city: '' };
   const zip = address.zip.trim().slice(0, 5);
   const table = /^\d{5}$/.test(zip) ? await tables.zip(zip) : null;
+  if (address.state.trim().toUpperCase() !== 'AR') {
+    if (table && table.places.length > 0) throw new TaxAddressProblem('That ZIP code is in Arkansas. Please check the ZIP and state.');
+    return { rate: 0, how: 'out_of_state', county: '', city: '' };
+  }
   if (!table || table.places.length === 0) throw new TaxAddressProblem('That ZIP code isn’t an Arkansas ZIP code. Please check the ZIP and state.');
   const rates = await tables.rates();
   const rateOf = (i: number) => combinedRate(rates, table.places[i][0], table.places[i][1], day);

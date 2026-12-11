@@ -27,7 +27,7 @@ export function newOrderEmail(s: Settings, order: Order, origin: string): Omit<O
     '',
     ...items,
     order.ship ? `Shipping: ${order.shipping_cents > 0 ? money(order.shipping_cents) : 'Free'}` : 'Store pickup',
-    order.tax_cents > 0 ? `Sales tax (${ratePercent(order.tax_rate)}): ${money(order.tax_cents)}${order.tax_how === 'zip_highest' ? ' (highest rate in that ZIP code; the street address didn’t match the state’s list)' : ''}` : '',
+    order.tax_cents > 0 ? `Sales tax (${ratePercent(order.tax_rate)}): ${money(order.tax_cents)}${order.tax_how === 'zip_highest' ? ' (the street address didn’t match the state’s list exactly, so the highest rate that could apply was used)' : ''}` : '',
     `Total: ${money(order.total_cents)}`,
     order.ship ? `\nSHIP TO:\n${order.customer_name}\n${order.ship_address}` : '',
     '',
