@@ -12,7 +12,8 @@
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "seed": "node scripts/seed.mjs",
     "deploy": "npm run check && vitest run && npm run build && npm run db:migrate:remote && wrangler deploy",
-    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "tax:arkansas": "node scripts/tax/refresh-arkansas.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.6.1",

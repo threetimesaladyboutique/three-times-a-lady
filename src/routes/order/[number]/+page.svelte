@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ratePercent } from '$lib/taxRate';
   import { money } from '$lib/money';
   import { photoSrc } from '$lib/photos';
   import { fullAddress, leadTime } from '$lib/settings';
@@ -59,6 +60,7 @@
         {/each}
       </ul>
       {#if o.ship}<div class="sumrow"><span>Shipping</span><span>{o.shipping_cents > 0 ? money(o.shipping_cents) : 'Free'}</span></div>{/if}
+      {#if o.tax_cents > 0}<div class="sumrow"><span>Sales tax ({ratePercent(o.tax_rate)})</span><span>{money(o.tax_cents)}</span></div>{/if}
       <div class="sumrow total"><span>Total</span><span>{money(o.total_cents)}</span></div>
       {#if paid && o.ship}
         <div style="text-align:left;margin-top:16px">

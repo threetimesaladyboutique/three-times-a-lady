@@ -134,7 +134,8 @@
       "shipping_on": false,
       "shipping_price": 0,
       "free_shipping_over": 0,
-      "shipping_note": ""
+      "shipping_note": "",
+      "collect_sales_tax": true
     },
     "policies": {
       "returns": "",

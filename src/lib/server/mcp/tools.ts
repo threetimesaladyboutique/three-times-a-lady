@@ -1,3 +1,4 @@
+import { ratePercent } from '$lib/taxRate';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -59,6 +60,7 @@ export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'Turn on shipping for $9.95 / free shipping over $150 / turn off shipping', do: 'update_store_settings section:"fulfillment" {shipping_on:true, shipping_price:9.95} or {free_shipping_over:150} or {shipping_on:false}; store pickup on/off is {pickup_on:true/false} (pickup and shipping cannot both be off) (dollars; a price is needed before shipping can be on; one flat price per order)' },
   { she_says: 'Sell gift cards / here is my Square eGift Card link', do: 'update_store_settings section:"store" {gift_card_url:"https://…", gift_card_text:"<her words, optional>"}; "" for gift_card_url takes the gift card link off the menu' },
   { she_says: 'What we say about sales tax', do: 'update_store_settings section:"policies" {taxes:"<her words>"} (shown on the Taxes | Shipping page)' },
+  { she_says: 'Stop / start adding sales tax at checkout', do: 'update_store_settings section:"fulfillment" {collect_sales_tax:false} or {collect_sales_tax:true} (Arkansas rate from the ship-to street address)' },
   { she_says: 'Add Topanga / Jewelry / Shoes to the Shop the Store menu', do: 'add_style name; the menu lists every style that has something on the site, so give it items with update_purse style' },
   { she_says: 'Pickup instructions / return policy', do: 'update_store_settings section:"fulfillment" {pickup_instructions} or section:"policies" {returns}' },
   { she_says: 'How long special orders take / hide sold purses', do: 'update_store_settings section:"catalog" {lead_time, show_sold}' },
@@ -741,6 +743,7 @@ function orderCard(o: Order) {
     ship_address: o.ship ? o.ship_address : null,
     shipping: o.ship ? moneyShort(o.shipping_cents) : null,
     tracking: o.ship ? trackingInfo(o.tracking) : null,
+    sales_tax: o.tax_cents > 0 ? { amount: moneyShort(o.tax_cents), rate: ratePercent(o.tax_rate), how: o.tax_how } : null,
     total: moneyShort(o.total_cents),
     placed: o.created_at,
     paid: o.paid_at,
