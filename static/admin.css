@@ -322,3 +322,4 @@ html:has(.savebar){scroll-padding-bottom:96px}
   .pe-view{position:sticky;top:96px}
   .pe-stage{height:calc(100vh - 160px)}
 }
+.photocolor select{display:block;margin-top:6px;max-width:200px;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}

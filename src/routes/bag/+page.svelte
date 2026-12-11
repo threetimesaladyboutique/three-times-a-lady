@@ -1,7 +1,7 @@
 <script lang="ts">
   import { pickupOffered, shippingOffered } from '$lib/settings';
   import { money } from '$lib/money';
-  import { photoSrc } from '$lib/photos';
+  import { photoForColor, photoSrc } from '$lib/photos';
   import type { PageData } from './$types';
 
   let { data }: { data: PageData } = $props();
@@ -26,7 +26,7 @@
         <div class="panel">
           {#each data.lines as l (l.key)}
             <div class="it">
-              <a class="th" href="/p/{l.product.slug}">{#if l.product.photos[0]}<img src={photoSrc(l.product.photos[0].key, 'thumb', data.resizing)} alt="" />{/if}</a>
+              <a class="th" href="/p/{l.product.slug}">{#if photoForColor(l.product.photos, l.color)}<img src={photoSrc(photoForColor(l.product.photos, l.color)!.key, 'thumb', data.resizing)} alt="" />{/if}</a>
               <div>
                 <b>{l.product.name}</b>
                 {#if l.color}<small>Color: {l.color}</small>{/if}

@@ -1,7 +1,7 @@
 import type { Settings } from '$lib/settings';
 export { effectivePriceOf as effectivePrice, isOnSale as onSale } from '$lib/price';
 
-export type Photo = { id: number; key: string; width: number; height: number };
+export type Photo = { id: number; key: string; width: number; height: number; color: string };
 
 export type Product = {
   id: number;
@@ -89,7 +89,7 @@ async function withPhotos(db: D1Database, rows: ProductRow[]): Promise<Product[]
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   const { results } = await db
-    .prepare(`SELECT id, product_id, key, width, height FROM photos WHERE product_id IN (${ids.map(() => '?').join(',')}) ORDER BY sort, id`)
+    .prepare(`SELECT id, product_id, key, width, height, color FROM photos WHERE product_id IN (${ids.map(() => '?').join(',')}) ORDER BY sort, id`)
     .bind(...ids)
     .all<Photo & { product_id: number }>();
   return rows.map((r) => ({
@@ -97,6 +97,6 @@ async function withPhotos(db: D1Database, rows: ProductRow[]): Promise<Product[]
     sold_out: r.sold_out === 1,
     is_sample: r.is_sample === 1,
     colors: readColors(r.colors),
-    photos: results.filter((ph) => ph.product_id === r.id).map(({ id, key, width, height }) => ({ id, key, width, height })),
+    photos: results.filter((ph) => ph.product_id === r.id).map(({ id, key, width, height, color }) => ({ id, key, width, height, color })),
   }));
 }

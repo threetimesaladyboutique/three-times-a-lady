@@ -5,3 +5,8 @@ export function photoSrc(key: string, size: PhotoSize, resizing: boolean): strin
   const path = `/photos/${key.split('/').map(encodeURIComponent).join('/')}`;
   return resizing ? `/cdn-cgi/image/width=${PHOTO_WIDTHS[size]},fit=scale-down,format=auto${path}` : path;
 }
+
+export function photoForColor<T extends { color: string }>(photos: T[], color: string): T | undefined {
+  const want = color.trim().toLowerCase();
+  return (want ? photos.find((p) => p.color.toLowerCase() === want) : undefined) ?? photos[0];
+}

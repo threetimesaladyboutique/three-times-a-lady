@@ -10,7 +10,7 @@ import { moveOrder, nextStatuses, ownerOrder, ownerOrders, setTracking, type Ord
 import { trackingInfo } from '$lib/tracking';
 import { MAX_PHOTOS_PER_CALL, PhotoProblem, pictureFrom } from '$lib/server/owner/images';
 import { clearStorePhoto, setStorePhoto, STORE_PHOTO_SPOTS } from '$lib/server/owner/storePhotos';
-import { addPhotos, changePurse, clearSamples, coverPhoto, createPurse, justAdded, listPurses, movePurse, OwnerProblem, planPlace, purse, purseNames, purseOrder, removePhoto, REPEAT_MINUTES, styleId, styles, type PhotoResult } from '$lib/server/owner/purses';
+import { addPhotos, changePurse, clearSamples, coverPhoto, setPhotoColor, createPurse, justAdded, listPurses, movePurse, OwnerProblem, planPlace, purse, purseNames, purseOrder, removePhoto, REPEAT_MINUTES, styleId, styles, type PhotoResult } from '$lib/server/owner/purses';
 import { changeSettings, describeEditable, EDITABLE_SECTIONS } from '$lib/server/owner/settings';
 import { addStyle, removeStyle, renameStyle } from '$lib/server/owner/styles';
 import { arrangePage, describePage } from '$lib/server/owner/pageLayout';
@@ -43,6 +43,7 @@ const status = z.enum(['live', 'draft', 'hidden']);
 export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'Add this purse (with photos and a price)', do: 'add_purse with name, price, description, style and photos' },
   { she_says: 'Change a price, name or description / put it on sale', do: 'list_purses search:"<words>" to find it, then update_purse (sale_price; null ends the sale)' },
+  { she_says: 'This photo is the black one / show this photo when they pick tan', do: 'set_photo_color photo_id, color (one of the purse\'s colors; "" to undo). Get photo ids from get_purse' },
   { she_says: 'It comes in black, tan and pink / add a color choice', do: 'update_purse colors:["Black", "Tan", "Pink"] (the whole list; [] removes the choice)' },
   { she_says: 'This one sold / take it down / put it back up', do: 'update_purse sold:true, or status "hidden" / "live"' },
   { she_says: 'Put this purse first / move the pink one after the black tote', do: 'move_purse with purse_ids and to:"first", "last", "after" or "before" (other_purse_id for after/before; find ids with list_purses)' },
@@ -382,6 +383,29 @@ export function buildServer(ctx: ToolContext): McpServer {
             return card(ctx, await purse(ctx.db, product_id), true);
           },
           (c) => `Changed the cover photo of "${c.name}"`,
+        );
+      }),
+  );
+
+  server.registerTool(
+    'set_photo_color',
+    {
+      title: 'Show a photo for one color',
+      description: 'Say which of the purse\'s colors a photo shows. When a shopper picks that color, the site shows that photo, and the bag, checkout and order use it. color "" means the photo goes with any color. Find photo ids with get_purse.',
+      inputSchema: { photo_id: z.number().int(), color: z.string().max(30).describe('One of the purse\'s colors, or "" for none.') },
+      annotations: { idempotentHint: true, destructiveHint: false },
+    },
+    ({ photo_id, color }) =>
+      run(async () => {
+        const product_id = await photoPurse(photo_id);
+        return tracked(
+          'set_photo_color',
+          { purses: [product_id] },
+          async () => {
+            await setPhotoColor(ctx.db, photo_id, color);
+            return card(ctx, await purse(ctx.db, product_id), true);
+          },
+          (c) => (color.trim() ? `Set a photo of "${c.name}" to show ${color.trim()}` : `Took the color off a photo of "${c.name}"`),
         );
       }),
   );
@@ -788,7 +812,7 @@ function card(ctx: ToolContext, p: Product, full: boolean) {
     colors: p.colors,
     link: `${ctx.origin}/p/${p.slug}`,
     ...(full
-      ? { description: p.description, photos: p.photos.map((ph) => ({ id: ph.id, url: `${ctx.origin}/photos/${ph.key}` })) }
+      ? { description: p.description, photos: p.photos.map((ph) => ({ id: ph.id, url: `${ctx.origin}/photos/${ph.key}`, color: ph.color || null })) }
       : { photo_count: p.photos.length }),
   };
 }
