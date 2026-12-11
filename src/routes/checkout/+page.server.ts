@@ -41,7 +41,13 @@ const TOKEN = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 async function placedWith(db: D1Database, token: string): Promise<string | null> {
   for (let tries = 0; tries < 10; tries++) {
-    const row = await db.prepare("SELECT number, access_key, status, payment_driver FROM orders WHERE checkout_token = ? AND status != 'cancelled'").bind(token).first<{ number: string; access_key: string; status: OrderStatus; payment_driver: string }>();
+    let row: { number: string; access_key: string; status: OrderStatus; payment_driver: string } | null;
+    try {
+      row = await db.prepare("SELECT number, access_key, status, payment_driver FROM orders WHERE checkout_token = ? AND status != 'cancelled'").bind(token).first();
+    } catch (e) {
+      console.error('Checkout token lookup failed', e instanceof Error ? e.message : e);
+      return null;
+    }
     if (!row) return null;
     if (isPaid(row)) return orderUrl(row);
     if (row.payment_driver !== 'gift_card') return null;
@@ -57,8 +63,11 @@ async function claimToken(db: D1Database, token: string, orderId: number): Promi
       db.prepare('UPDATE orders SET checkout_token = ? WHERE id = ?').bind(token, orderId),
     ]);
     return true;
-  } catch {
-    return false;
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (/UNIQUE/i.test(message)) return false;
+    console.error('Checkout token could not be saved', message);
+    return true;
   }
 }
 
@@ -148,8 +157,9 @@ export const actions: Actions = {
     if (token && !(await claimToken(locals.db, token, order.id))) {
       await cancelUnpaid(locals.db, order, 'This checkout was sent twice.');
       const first = await placedWith(locals.db, token);
-      if (first) cookies.delete(BAG_COOKIE, { path: '/' });
-      redirect(303, first ?? '/bag');
+      if (!first) return back(409, {}, [], 'We couldn’t open the checkout just now. Your bag is safe. Please try again.');
+      cookies.delete(BAG_COOKIE, { path: '/' });
+      redirect(303, first);
     }
     if (card && !(await holdCard(locals.db, card.id, order.id, order.gift_card_cents))) {
       const restored = await cancelUnpaid(locals.db, order, 'The gift card balance changed.');
