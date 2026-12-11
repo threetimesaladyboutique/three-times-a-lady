@@ -129,6 +129,7 @@
         total={data.subtotal}
         resizing={data.resizing}
         {shipping}
+        taxLater={data.settings.fulfillment.collect_sales_tax}
       />
     </div>
   </div>

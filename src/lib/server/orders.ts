@@ -29,6 +29,9 @@ export type Order = {
   shipping_cents: number;
   ship_address: string;
   tracking: string;
+  tax_cents: number;
+  tax_rate: number;
+  tax_how: string;
   items: OrderItem[];
 };
 
@@ -39,6 +42,10 @@ export type Customer = { customer_name: string; email: string; phone: string; cu
 export type CustomerErrors = Partial<Record<keyof Customer | 'ship_address', string>>;
 
 export type Delivery = { ship: boolean; ship_address: string; shipping_cents: number };
+
+export type SalesTax = { tax_cents: number; tax_rate: number; tax_how: string };
+
+export const NO_TAX: SalesTax = { tax_cents: 0, tax_rate: 0, tax_how: '' };
 
 export type ShipFields = { ship_line1: string; ship_line2: string; ship_city: string; ship_state: string; ship_zip: string };
 
@@ -85,18 +92,20 @@ export async function createOrder(
   driver: string,
   isTest: boolean,
   delivery: Delivery = { ship: false, ship_address: '', shipping_cents: 0 },
+  tax: SalesTax = NO_TAX,
 ): Promise<Order> {
   if (lines.length === 0) throw new Error('The bag is empty.');
   const items = subtotal(lines);
   const shipping = delivery.ship ? Math.max(0, delivery.shipping_cents) : 0;
-  const total = items + shipping;
+  const taxCents = Math.max(0, Math.round(tax.tax_cents));
+  const total = items + shipping + taxCents;
   const accessKey = randomKey();
   const created = await db
     .prepare(
-      `INSERT INTO orders (access_key, customer_name, email, phone, customer_note, subtotal_cents, total_cents, payment_driver, is_test, ship, shipping_cents, ship_address)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO orders (access_key, customer_name, email, phone, customer_note, subtotal_cents, total_cents, payment_driver, is_test, ship, shipping_cents, ship_address, tax_cents, tax_rate, tax_how)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     )
-    .bind(accessKey, customer.customer_name, customer.email, customer.phone, customer.customer_note, items, total, driver, isTest ? 1 : 0, delivery.ship ? 1 : 0, shipping, delivery.ship ? delivery.ship_address : '')
+    .bind(accessKey, customer.customer_name, customer.email, customer.phone, customer.customer_note, items, total, driver, isTest ? 1 : 0, delivery.ship ? 1 : 0, shipping, delivery.ship ? delivery.ship_address : '', taxCents, taxCents > 0 ? tax.tax_rate : 0, taxCents > 0 ? tax.tax_how : '')
     .first<{ id: number }>();
   if (!created) throw new Error('The order could not be saved.');
   const number = `${s.store.order_prefix}${1000 + created.id}`;
@@ -134,9 +143,13 @@ async function withItems(db: D1Database, row: OrderRow): Promise<Order> {
   return { ...row, is_test: row.is_test === 1, ship: row.ship === 1, items: results };
 }
 
-export async function setPaymentLink(db: D1Database, order: Order, providerOrderId: string, payUrl: string): Promise<Order> {
-  await db.prepare('UPDATE orders SET provider_order_id = ?, provider_pay_url = ? WHERE id = ?').bind(providerOrderId, payUrl, order.id).run();
-  return { ...order, provider_order_id: providerOrderId, provider_pay_url: payUrl };
+export async function setPaymentLink(db: D1Database, order: Order, providerOrderId: string, payUrl: string, taxCents = order.tax_cents): Promise<Order> {
+  const total = order.subtotal_cents + order.shipping_cents + taxCents;
+  await db
+    .prepare("UPDATE orders SET provider_order_id = ?, provider_pay_url = ?, tax_cents = ?, total_cents = ? WHERE id = ? AND status = 'pending_payment'")
+    .bind(providerOrderId, payUrl, taxCents, total, order.id)
+    .run();
+  return { ...order, provider_order_id: providerOrderId, provider_pay_url: payUrl, tax_cents: taxCents, total_cents: total };
 }
 
 export async function markPaid(db: D1Database, order: Order, reference: string): Promise<boolean> {

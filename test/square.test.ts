@@ -92,7 +92,7 @@ describe('Square payments', () => {
     const order = await squareOrder();
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ payment_link: { url: 'https://square.link/u/abc', order_id: 'SQ-ORDER-1' } }));
     const link = await createPaymentLink(sq, order, 'https://shop.example/order/x');
-    expect(link).toEqual({ url: 'https://square.link/u/abc', orderId: 'SQ-ORDER-1' });
+    expect(link).toEqual({ url: 'https://square.link/u/abc', orderId: 'SQ-ORDER-1', totalCents: null, taxCents: null });
     const [url, init] = fetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('https://connect.squareupsandbox.com/v2/online-checkout/payment-links');
     expect((init.headers as Record<string, string>).authorization).toBe('Bearer sandbox-token-0123456789');

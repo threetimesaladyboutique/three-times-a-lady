@@ -133,7 +133,7 @@
           <span class="when">{data.waiting[o.number] ?? shortDay(o.created_at)}</span>
         </div>
         <div class="oitems">{#each o.items as item, i}{i ? ', ' : ''}{item.name}{item.quantity > 1 ? ` × ${item.quantity}` : ''}{/each}</div>
-        <div class="meta"><b>{money(o.total_cents)}</b>{#if o.ship}{' · '}{o.shipping_cents > 0 ? `includes ${money(o.shipping_cents)} shipping` : 'free shipping'}{/if}</div>
+        <div class="meta"><b>{money(o.total_cents)}</b>{#if o.ship}{' · '}{o.shipping_cents > 0 ? `includes ${money(o.shipping_cents)} shipping` : 'free shipping'}{/if}{#if o.tax_cents > 0}{' · '}{`${money(o.tax_cents)} sales tax`}{/if}</div>
       </div>
     </div>
     <div class="obody">

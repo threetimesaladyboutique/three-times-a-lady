@@ -51,3 +51,15 @@ A revert never undoes a database migration. Keep migrations additive (new tables
 ## 5. Secrets stay in Cloudflare
 
 The store password, `STORE_KEY` and any payment keys are Worker secrets, set with `npx wrangler secret put` or in the dashboard. Never put them in the repo, `wrangler.jsonc`, tests, commit messages or chat. `.dev.vars` is for local use only and is never committed.
+
+## 6. Sales tax tables change every quarter
+
+Checkout adds Arkansas sales tax (state + county + city) from the ship-to street address, using the state's tables in `static/tax/ar/`. Arkansas posts new tables each quarter (January, April, July, October). Refresh them early in each quarter on a computer with Node and `unzip`:
+
+```bash
+npm run tax:arkansas -- 2027-04   # the quarter's first month
+npm run ci
+git add static/tax/ar && git commit -m "Arkansas sales tax tables for 2027-04" && git push
+```
+
+Turning the tax on or off is a setting (`collect_sales_tax` in Store info or Muse), not code.

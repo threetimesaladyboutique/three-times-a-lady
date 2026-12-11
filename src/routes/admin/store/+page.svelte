@@ -165,6 +165,7 @@
   <label class="check"><input type="checkbox" name="made_to_order" checked={pickup.made_to_order} /> Purses are ordered for each customer</label>
   <div class="field"><label for="lead-time">How long they take</label><input id="lead-time" name="lead_time" value={pickup.lead_time} maxlength="60" aria-describedby="lead-hint" /><span class="hint" id="lead-hint">Like: 2–3 weeks</span></div>
   <div class="field"><label for="pickup-text">Pickup instructions <span class="hint">(shown at checkout)</span></label><textarea id="pickup-text" name="pickup_instructions" rows="3" maxlength="1000">{pickup.pickup_instructions}</textarea></div>
+  <label class="check"><input type="checkbox" name="collect_sales_tax" checked={pickup.collect_sales_tax} /> Add Arkansas sales tax at checkout, from the ship-to address</label>
   <div class="field"><label for="taxes">Sales tax note <span class="hint">(shown on your Taxes | Shipping page)</span></label><textarea id="taxes" name="taxes" rows="3" maxlength="2000">{pickup.taxes}</textarea></div>
   <div class="field"><label for="returns">Return policy</label><textarea id="returns" name="returns" rows="3" maxlength="2000">{pickup.returns}</textarea></div>
   <label class="check"><input type="checkbox" name="show_sold" checked={pickup.show_sold} /> Keep sold purses on the site, marked Sold</label>

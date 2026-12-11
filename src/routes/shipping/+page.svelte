@@ -35,9 +35,13 @@
     </div>
     <div class="panel policy" id="taxes">
       <h3>Sales tax</h3>
+      {#if s.fulfillment.collect_sales_tax}
+        <p>Arkansas sales tax is added when you pay. It is figured from the address we ship to: the state rate plus that county’s and city’s rates.{#if pickupOffered(s)}{' '}Store pickup orders pay the rate at our shop.{/if}</p>
+        <p>Orders shipped outside Arkansas have no sales tax added.</p>
+      {/if}
       {#if taxes}
         {#each taxes.split(/\n+/) as para}<p>{para}</p>{/each}
-      {:else}
+      {:else if !s.fulfillment.collect_sales_tax}
         <p>Questions about sales tax on your order? {#if s.store.phone}Call the store at <a href={telHref(s)}>{s.store.phone}</a> and we will help.{:else}Ask at the store and we will help.{/if}</p>
       {/if}
     </div>

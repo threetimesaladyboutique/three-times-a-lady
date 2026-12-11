@@ -42,27 +42,40 @@ async function square<T>(env: SquareEnv, path: string, init: { method?: string; 
   return data;
 }
 
-export async function createPaymentLink(env: SquareEnv, order: Order, returnUrl: string): Promise<{ url: string; orderId: string }> {
+export type PaymentLink = { url: string; orderId: string; totalCents: number | null; taxCents: number | null };
+
+export async function createPaymentLink(env: SquareEnv, order: Order, returnUrl: string): Promise<PaymentLink> {
   const money = (cents: number) => ({ amount: cents, currency: 'USD' });
-  const data = await square<{ payment_link: { url: string; order_id: string } }>(env, '/v2/online-checkout/payment-links', {
-    method: 'POST',
-    body: {
-      idempotency_key: `${order.number}-${order.access_key.slice(0, 16)}`,
-      order: {
-        location_id: env.SQUARE_LOCATION_ID?.trim(),
-        reference_id: order.number,
-        line_items: [
-          ...order.items.map((i) => ({ name: i.name.slice(0, 500), quantity: String(i.quantity), base_price_money: money(i.unit_price_cents) })),
-          ...(order.ship && order.shipping_cents > 0 ? [{ name: 'Shipping', quantity: '1', base_price_money: money(order.shipping_cents) }] : []),
-        ],
-        metadata: { store_order: order.number },
+  const data = await square<{ payment_link: { url: string; order_id: string }; related_resources?: { orders?: { id?: string; total_money?: { amount: number }; total_tax_money?: { amount: number } }[] } }>(
+    env,
+    '/v2/online-checkout/payment-links',
+    {
+      method: 'POST',
+      body: {
+        idempotency_key: `${order.number}-${order.access_key.slice(0, 16)}`,
+        order: {
+          location_id: env.SQUARE_LOCATION_ID?.trim(),
+          reference_id: order.number,
+          line_items: [
+            ...order.items.map((i) => ({ name: i.name.slice(0, 500), quantity: String(i.quantity), base_price_money: money(i.unit_price_cents) })),
+            ...(order.ship && order.shipping_cents > 0 ? [{ name: 'Shipping', quantity: '1', base_price_money: money(order.shipping_cents) }] : []),
+          ],
+          ...(order.tax_cents > 0 ? { taxes: [{ uid: 'sales-tax', name: 'Sales tax', percentage: squarePercent(order.tax_rate), scope: 'ORDER' }] } : {}),
+          metadata: { store_order: order.number },
+        },
+        checkout_options: { redirect_url: returnUrl, ask_for_shipping_address: false },
+        pre_populated_data: { buyer_email: order.email },
+        payment_note: `Order ${order.number}`,
       },
-      checkout_options: { redirect_url: returnUrl, ask_for_shipping_address: false },
-      pre_populated_data: { buyer_email: order.email },
-      payment_note: `Order ${order.number}`,
     },
-  });
-  return { url: data.payment_link.url, orderId: data.payment_link.order_id };
+  );
+  let made = data.related_resources?.orders?.find((o) => o.id === data.payment_link.order_id);
+  if (!made && order.tax_cents > 0) made = (await square<{ order: { total_money?: { amount: number }; total_tax_money?: { amount: number } } }>(env, `/v2/orders/${encodeURIComponent(data.payment_link.order_id)}`)).order;
+  return { url: data.payment_link.url, orderId: data.payment_link.order_id, totalCents: made?.total_money?.amount ?? null, taxCents: made?.total_tax_money?.amount ?? null };
+}
+
+export function squarePercent(rate: number): string {
+  return String(Number((rate * 100).toFixed(4)));
 }
 
 export async function squarePaidReference(env: SquareEnv, providerOrderId: string, totalCents: number): Promise<string | null> {
