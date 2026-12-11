@@ -22,13 +22,15 @@ export function orderEmailsOff(env: MailEnv, s: Settings): string | null {
 export function newOrderEmail(s: Settings, order: Order, origin: string): Omit<OrderMail, 'to' | 'from'> {
   const items = order.items.map((i) => `- ${i.quantity} × ${i.name}: ${money(i.line_total_cents)}`);
   const lines = [
-    `${order.customer_name} just paid for order ${order.number}.`,
+    order.kind === 'gift_card' ? `${order.customer_name} just bought a digital gift card (order ${order.number}).` : `${order.customer_name} just paid for order ${order.number}.`,
     order.is_test ? 'This was a TEST order. No money was taken.' : '',
     '',
     ...items,
     order.ship ? `Shipping: ${order.shipping_cents > 0 ? money(order.shipping_cents) : 'Free'}` : 'Store pickup',
     order.tax_cents > 0 ? `Sales tax (${ratePercent(order.tax_rate)}): ${money(order.tax_cents)}${order.tax_how === 'zip_highest' ? ' (the street address didn’t match the state’s list exactly, so the highest rate that could apply was used)' : ''}` : '',
-    `Total: ${money(order.total_cents)}`,
+    order.gift_card_cents > 0 ? `Gift card: -${money(order.gift_card_cents)}` : '',
+    `${order.gift_card_cents > 0 ? 'Paid by card' : 'Total'}: ${money(order.total_cents)}`,
+    order.kind === 'gift_card' ? `\nThis was a gift card sale. The code is on the Gift cards page of your store manager: ${origin}/admin/gift-cards` : '',
     order.ship ? `\nSHIP TO:\n${order.customer_name}\n${order.ship_address}` : '',
     '',
     `Phone: ${order.phone}`,

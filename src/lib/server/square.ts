@@ -1,4 +1,5 @@
 import type { StoreEnv } from './mcp/env';
+import { ratePercent } from '$lib/taxRate';
 import { findOrderById, markPaid, type Order } from './orders';
 
 export const SQUARE_VERSION = '2025-01-23';
@@ -42,11 +43,12 @@ async function square<T>(env: SquareEnv, path: string, init: { method?: string; 
   return data;
 }
 
-export type PaymentLink = { url: string; orderId: string; totalCents: number | null; taxCents: number | null };
+export type PaymentLink = { url: string; orderId: string; linkId: string | null; totalCents: number | null; taxCents: number | null };
 
 export async function createPaymentLink(env: SquareEnv, order: Order, returnUrl: string): Promise<PaymentLink> {
   const money = (cents: number) => ({ amount: cents, currency: 'USD' });
-  const data = await square<{ payment_link: { url: string; order_id: string }; related_resources?: { orders?: { id?: string; total_money?: { amount: number }; total_tax_money?: { amount: number } }[] } }>(
+  const giftCard = order.gift_card_cents > 0;
+  const data = await square<{ payment_link: { id?: string; url: string; order_id: string }; related_resources?: { orders?: { id?: string; total_money?: { amount: number }; total_tax_money?: { amount: number } }[] } }>(
     env,
     '/v2/online-checkout/payment-links',
     {
@@ -59,8 +61,10 @@ export async function createPaymentLink(env: SquareEnv, order: Order, returnUrl:
           line_items: [
             ...order.items.map((i) => ({ name: i.name.slice(0, 500), quantity: String(i.quantity), base_price_money: money(i.unit_price_cents) })),
             ...(order.ship && order.shipping_cents > 0 ? [{ name: 'Shipping', quantity: '1', base_price_money: money(order.shipping_cents) }] : []),
+            ...(giftCard && order.tax_cents > 0 ? [{ name: `Sales tax (${ratePercent(order.tax_rate)})`, quantity: '1', base_price_money: money(order.tax_cents) }] : []),
           ],
-          ...(order.tax_cents > 0 ? { taxes: [{ uid: 'sales-tax', name: 'Sales tax', percentage: squarePercent(order.tax_rate), scope: 'ORDER' }] } : {}),
+          ...(!giftCard && order.tax_cents > 0 ? { taxes: [{ uid: 'sales-tax', name: 'Sales tax', percentage: squarePercent(order.tax_rate), scope: 'ORDER' }] } : {}),
+          ...(giftCard ? { discounts: [{ uid: 'gift-card', name: 'Gift card', type: 'FIXED_AMOUNT', amount_money: money(order.gift_card_cents), scope: 'ORDER' }] } : {}),
           metadata: { store_order: order.number },
         },
         checkout_options: { redirect_url: returnUrl, ask_for_shipping_address: false },
@@ -70,8 +74,8 @@ export async function createPaymentLink(env: SquareEnv, order: Order, returnUrl:
     },
   );
   let made = data.related_resources?.orders?.find((o) => o.id === data.payment_link.order_id);
-  if (!made && order.tax_cents > 0) made = (await square<{ order: { total_money?: { amount: number }; total_tax_money?: { amount: number } } }>(env, `/v2/orders/${encodeURIComponent(data.payment_link.order_id)}`)).order;
-  return { url: data.payment_link.url, orderId: data.payment_link.order_id, totalCents: made?.total_money?.amount ?? null, taxCents: made?.total_tax_money?.amount ?? null };
+  if (!made && (order.tax_cents > 0 || giftCard)) made = (await square<{ order: { total_money?: { amount: number }; total_tax_money?: { amount: number } } }>(env, `/v2/orders/${encodeURIComponent(data.payment_link.order_id)}`)).order;
+  return { url: data.payment_link.url, orderId: data.payment_link.order_id, linkId: data.payment_link.id ?? null, totalCents: made?.total_money?.amount ?? null, taxCents: made?.total_tax_money?.amount ?? null };
 }
 
 export function squarePercent(rate: number): string {
@@ -84,6 +88,15 @@ export async function squarePaidReference(env: SquareEnv, providerOrderId: strin
   const paid = tenders.reduce((n, t) => n + (t.amount_money?.amount ?? 0), 0);
   if (!tenders.length || paid < totalCents || (order.net_amount_due_money?.amount ?? 0) > 0) return null;
   return tenders[0].payment_id ?? tenders[0].id;
+}
+
+export async function deletePaymentLink(env: SquareEnv, linkId: string): Promise<void> {
+  try {
+    await square(env, `/v2/online-checkout/payment-links/${encodeURIComponent(linkId)}`, { method: 'DELETE' });
+  } catch (e) {
+    if (e instanceof SquareError && e.message.includes('(404')) return;
+    throw e;
+  }
 }
 
 export async function squareReference(env: SquareEnv, providerOrderId: string): Promise<string | null> {
@@ -144,7 +157,7 @@ export async function applySquareEvent(db: D1Database, event: SquareEvent, refer
     }
     if (!order) return `payment ${payment.id} is not for this store`;
     if ((payment.amount_money?.amount ?? 0) < order.total_cents) return `payment ${payment.id} is less than order ${order.number}`;
-    if (!(await markPaid(db, order, payment.id))) return `order ${order.number} was already ${order.status}`;
+    if (!(await markPaid(db, order, payment.id))) return order.status === 'cancelled' ? `PAID AFTER CANCEL: payment ${payment.id} came in for cancelled order ${order.number}; refund it in Square` : `order ${order.number} was already ${order.status}`;
     return onPaid ? `order ${order.number} paid; ${await onPaid(order)}` : `order ${order.number} paid`;
   }
   const refund = event.data?.object?.refund;
@@ -156,6 +169,9 @@ export async function applySquareEvent(db: D1Database, event: SquareEvent, refer
     await db.batch([
       db.prepare('INSERT OR IGNORE INTO payment_refunds (refund_id, order_id, amount_cents) VALUES (?, ?, ?)').bind(refund.id, order.id, amount),
       db.prepare('UPDATE orders SET refunded_cents = (SELECT COALESCE(SUM(amount_cents), 0) FROM payment_refunds WHERE order_id = ?) WHERE id = ?').bind(order.id, order.id),
+      db
+        .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void' AND EXISTS (SELECT 1 FROM orders WHERE id = ? AND kind = 'gift_card')")
+        .bind(`Refunded in Square (order ${order.number}).`, order.id, order.id),
     ]);
     return `order ${order.number} refund ${refund.id} recorded`;
   }

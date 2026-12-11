@@ -31,7 +31,7 @@ export const load: PageServerLoad = async ({ locals }) => {
     about: { enabled: s.about.enabled, lead: s.about.lead, quote: s.about.quote, story: s.about.story, story_is_sample: s.about.story_is_sample },
     home: { hero_title: s.home.hero_title, hero_script: s.home.hero_script, hero_text: s.home.hero_text },
     contact: pick(s.store, CONTACT_KEYS),
-    gift: { gift_card_url: s.store.gift_card_url, gift_card_text: s.store.gift_card_text },
+    gift: { gift_cards_on: s.store.gift_cards_on, gift_card_text: s.store.gift_card_text },
     pickup: { pickup_instructions: s.fulfillment.pickup_instructions, shipping_on: s.fulfillment.shipping_on, pickup_on: s.fulfillment.pickup_on !== false, shipping_price: s.fulfillment.shipping_price ? String(s.fulfillment.shipping_price) : '', free_shipping_over: s.fulfillment.free_shipping_over ? String(s.fulfillment.free_shipping_over) : '', shipping_note: s.fulfillment.shipping_note, returns: s.policies.returns, taxes: s.policies.taxes, collect_sales_tax: s.fulfillment.collect_sales_tax, made_to_order: s.catalog.made_to_order, lead_time: s.catalog.lead_time, show_sold: s.catalog.show_sold },
   };
 };
@@ -202,10 +202,9 @@ export const actions: Actions = {
   },
   gift: async ({ locals, request }) => {
     ownerOnly(locals);
-    const typed = texts(await request.formData(), ['gift_card_url', 'gift_card_text'] as const);
-    const gift = { ...typed, gift_card_url: asLink(typed.gift_card_url) };
-    const saved = await saveSections(locals.db, 'gift cards', [['store', gift]]);
-    return settled('problem' in saved && saved.problem.startsWith('gift_card_url') ? { problem: 'The gift card link should look like https://squareup.com/gift/…, with no spaces.' } : saved, { gift });
+    const f = await request.formData();
+    const gift = { ...texts(f, ['gift_card_text'] as const), gift_cards_on: f.get('gift_cards_on') === 'on' };
+    return settled(await saveSections(locals.db, 'gift cards', [['store', gift]]), { gift });
   },
   emails: async ({ locals, request, platform }) => {
     ownerOnly(locals);

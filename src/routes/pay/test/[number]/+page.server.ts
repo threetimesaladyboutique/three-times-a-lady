@@ -26,7 +26,7 @@ export const actions: Actions = {
   cancel: async ({ locals, params, request, cookies, platform }) => {
     const order = await openOrder(locals.db, params.number, String((await request.formData()).get('key') ?? ''), platform?.env);
     const restored = await cancelUnpaid(locals.db, order, 'The checkout was not finished.');
-    if (restored) cookies.set(BAG_COOKIE, serializeBag(restored), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
-    redirect(303, '/bag');
+    if (restored?.size) cookies.set(BAG_COOKIE, serializeBag(restored), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
+    redirect(303, order.kind === 'gift_card' ? '/gift-cards' : '/bag');
   },
 };

@@ -31,6 +31,7 @@ export function paymentDriver(env: StoreEnv): PaymentDriver {
 
 export function paymentUrl(order: Order): string | null {
   if (order.payment_driver === 'square') return order.provider_pay_url;
+  if (order.payment_driver === 'gift_card') return orderUrl(order);
   return `/pay/test/${encodeURIComponent(order.number)}?key=${order.access_key}`;
 }
 

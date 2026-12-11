@@ -114,6 +114,20 @@
         <div class="field">
           <label for="customer_note">Note for the shop (optional)</label><textarea id="customer_note" name="customer_note" rows="2">{v?.customer_note ?? ''}</textarea>
         </div>
+        {#if s.store.gift_cards_on}
+          <div class="field">
+            <label for="gift_code">Gift card code (optional)</label><input
+              id="gift_code"
+              name="gift_code"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="GIFT-XXXX-XXXX-XXXX"
+              value={v && 'gift_code' in v ? v.gift_code : ''}
+              aria-invalid={e.gift_code ? 'true' : 'false'}
+            /><span class="hint">The gift card balance comes off your total. Any balance left stays on the card.</span>{#if e.gift_code}<span class="err" role="alert">{e.gift_code}</span>{/if}
+          </div>
+        {/if}
         {#if s.catalog.made_to_order}
           <p class="leadbox">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock" /></svg><span
