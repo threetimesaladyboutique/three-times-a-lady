@@ -211,11 +211,11 @@ export function isPaid(o: Pick<Order, 'status'>): boolean {
 export function shopperStatus(o: Pick<Order, 'status'> & { ship?: boolean }): string {
   if (o.ship && o.status === 'ready') return 'Getting it ready to ship.';
   if (o.ship && o.status === 'picked_up') return 'Shipped';
-  if (o.ship && o.status === 'ordered') return 'Ordered. It’s on its way to your door soon.';
+  if (o.ship && o.status === 'ordered') return 'On its way to your door soon.';
   return {
     pending_payment: 'Waiting for payment',
     paid: 'Paid. We’re getting it ready for you.',
-    ordered: 'Ordered. We’ll let you know when it’s in.',
+    ordered: 'On its way. We’ll let you know when it’s ready.',
     ready: 'Ready for pickup',
     picked_up: 'Picked up',
     cancelled: 'Cancelled',

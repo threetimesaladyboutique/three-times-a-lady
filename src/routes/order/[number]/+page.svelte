@@ -17,13 +17,13 @@
   const track = $derived(o.ship && o.status === 'picked_up' ? trackingInfo(o.tracking) : null);
   const statusLabel: Record<string, string> = {
     paid: 'Paid. We’re getting it ready for you.',
-    ordered: 'Ordered. We’ll let you know when it’s in.',
+    ordered: 'On its way. We’ll let you know when it’s ready.',
     ready: 'Ready for pickup',
     picked_up: 'Picked up',
   };
   const shipLabel: Record<string, string> = {
     paid: 'Paid. We’re getting it ready for you.',
-    ordered: 'Ordered. It’s on its way to your door soon.',
+    ordered: 'On its way to your door soon.',
     ready: 'Getting it ready to ship.',
     picked_up: 'Shipped',
   };
