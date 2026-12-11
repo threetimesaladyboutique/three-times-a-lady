@@ -17,13 +17,13 @@
   const track = $derived(o.ship && o.status === 'picked_up' ? trackingInfo(o.tracking) : null);
   const statusLabel: Record<string, string> = {
     paid: 'Paid. We’re getting it ready for you.',
-    ordered: 'Ordered. We’ll let you know when it’s in.',
+    ordered: 'On its way. We’ll let you know when it’s ready.',
     ready: 'Ready for pickup',
     picked_up: 'Picked up',
   };
   const shipLabel: Record<string, string> = {
     paid: 'Paid. We’re getting it ready for you.',
-    ordered: 'Ordered. It’s on its way to your door soon.',
+    ordered: 'On its way to your door soon.',
     ready: 'Getting it ready to ship.',
     picked_up: 'Shipped',
   };
@@ -97,7 +97,7 @@
         <div style="text-align:left;margin-top:16px">
           <p>
             <b>What's next:</b>
-            {#if s.catalog.made_to_order}Ordered just for you{lead ? `, ships in about ${lead}` : ''}.{/if} We'll ship it to your door:
+            {#if s.catalog.made_to_order && lead}Allow about {lead} for it to arrive.{/if} We'll ship it to your door:
           </p>
           <p style="white-space:pre-line">{o.customer_name}{'\n'}{o.ship_address}</p>
           {#if track}<p><b>Tracking:</b> <a href={track.url} target="_blank" rel="noopener">{track.carrier ? `${track.carrier} ` : ''}{track.number}</a></p>{/if}
@@ -107,7 +107,7 @@
         <div style="text-align:left;margin-top:16px">
           <p>
             <b>What's next:</b>
-            {#if s.catalog.made_to_order}Ordered just for you{lead ? `, ready in about ${lead}` : ''}.{/if} We'll let you know when it's ready. Then come by {fullAddress(s)}{#if s.store.address_note}{` (${s.store.address_note})`}{/if}.
+            {#if s.catalog.made_to_order && lead}Ready in about {lead}.{/if} We'll let you know when it's ready. Then come by {fullAddress(s)}{#if s.store.address_note}{` (${s.store.address_note})`}{/if}.
           </p>
           {#if s.fulfillment.pickup_instructions}<p>{s.fulfillment.pickup_instructions}</p>{/if}
         </div>

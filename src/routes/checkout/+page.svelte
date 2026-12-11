@@ -203,7 +203,7 @@
         {#if s.catalog.made_to_order}
           <p class="leadbox">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock" /></svg><span
-              ><b>Ordered just for you</b>{how === 'ship' ? `${lead ? `Ships in about ${lead}, ` : 'Shipped '}straight to your door.` : `${lead ? `Ready in about ${lead}. ` : ''}We'll let you know when it's in.`}</span
+              ><b>{how === 'ship' ? (lead ? `Arrives in about ${lead}` : 'Shipped to your door') : lead ? `Ready in about ${lead}` : 'Ready for you'}</b>{how === 'ship' ? 'Shipped straight to your door.' : `We'll let you know when it's ready.`}</span
             >
           </p>
         {/if}

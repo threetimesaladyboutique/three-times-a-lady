@@ -174,13 +174,13 @@
       <div class="step">
         {#if shippingOffered(s) && !pickupOffered(s)}
           <b class="gold">3</b><h3>Shipped to your door</h3>
-          <p>{#if s.catalog.made_to_order}Ordered just for you{lead ? `, it arrives in about ${lead}` : ''}. {/if}We ship it straight to your door.</p>
+          <p>{#if s.catalog.made_to_order && lead}{`Allow about ${lead} for it to arrive. `}{/if}We ship it straight to your door.</p>
         {:else if shippingOffered(s)}
           <b class="gold">3</b><h3>Shipped or picked up</h3>
-          <p>{#if s.catalog.made_to_order}Ordered just for you{lead ? `, in about ${lead}` : ''}. {/if}We ship it straight to your door, or you can pick it up at the shop during open hours.</p>
+          <p>{#if s.catalog.made_to_order && lead}{`Ready in about ${lead}. `}{/if}We ship it straight to your door, or you can pick it up at the shop during open hours.</p>
         {:else}
           <b class="gold">3</b><h3>Pick it up</h3>
-          <p>{#if s.catalog.made_to_order}Ordered just for you{lead ? `, ready in about ${lead}` : ''}. {/if}We'll let you know when it's ready. Come by during open hours.</p>
+          <p>{#if s.catalog.made_to_order && lead}{`Ready in about ${lead}. `}{/if}We'll let you know when it's ready. Come by during open hours.</p>
         {/if}
       </div>
     </div>

@@ -101,7 +101,7 @@
           {#if s.catalog.made_to_order}
             <p class="leadbox">
               <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock" /></svg><span
-                ><b>Ordered just for you</b>{#if !pickupOffered(s)}{lead ? `Ships to your door in about ${lead}.` : 'Shipped straight to your door.'}{:else if shippingOffered(s)}{lead ? `Ready in about ${lead}. ` : ''}Pick it up at the store or have it shipped.{:else}{lead ? `Ready in about ${lead}. ` : ''}We'll let you know when it's in.{/if}</span
+                ><b>{#if !pickupOffered(s)}{lead ? `Arrives in about ${lead}` : 'Shipped to your door'}{:else}{lead ? `Ready in about ${lead}` : 'Ready for you'}{/if}</b>{#if !pickupOffered(s)}Shipped straight to your door.{:else if shippingOffered(s)}Pick it up at the store or have it shipped.{:else}We'll let you know when it's ready.{/if}</span
               >
             </p>
           {/if}
