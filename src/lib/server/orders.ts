@@ -1,6 +1,8 @@
 import type { Settings } from '$lib/settings';
+import { moneyShort } from '$lib/money';
 import { bagKey, lineName, subtotal, type Bag, type BagLine } from './bag';
 import { cleanTracking } from '$lib/tracking';
+import { activateCardsFor, releaseStatements } from './giftCards';
 
 import { nextStatuses, type OrderStatus } from '$lib/orderStatus';
 export { nextStatuses, type OrderStatus };
@@ -32,6 +34,8 @@ export type Order = {
   tax_cents: number;
   tax_rate: number;
   tax_how: string;
+  kind: 'goods' | 'gift_card';
+  gift_card_cents: number;
   items: OrderItem[];
 };
 
@@ -39,7 +43,7 @@ export type OrderItem = { name: string; photo_key: string | null; unit_price_cen
 
 export type Customer = { customer_name: string; email: string; phone: string; customer_note: string };
 
-export type CustomerErrors = Partial<Record<keyof Customer | 'ship_address', string>>;
+export type CustomerErrors = Partial<Record<keyof Customer | 'ship_address' | 'gift_code', string>>;
 
 export type Delivery = { ship: boolean; ship_address: string; shipping_cents: number };
 
@@ -93,19 +97,21 @@ export async function createOrder(
   isTest: boolean,
   delivery: Delivery = { ship: false, ship_address: '', shipping_cents: 0 },
   tax: SalesTax = NO_TAX,
+  giftCardCents = 0,
 ): Promise<Order> {
   if (lines.length === 0) throw new Error('The bag is empty.');
   const items = subtotal(lines);
   const shipping = delivery.ship ? Math.max(0, delivery.shipping_cents) : 0;
   const taxCents = Math.max(0, Math.round(tax.tax_cents));
-  const total = items + shipping + taxCents;
+  const gift = Math.min(Math.max(0, Math.round(giftCardCents)), items + shipping + taxCents);
+  const total = items + shipping + taxCents - gift;
   const accessKey = randomKey();
   const created = await db
     .prepare(
-      `INSERT INTO orders (access_key, customer_name, email, phone, customer_note, subtotal_cents, total_cents, payment_driver, is_test, ship, shipping_cents, ship_address, tax_cents, tax_rate, tax_how)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO orders (access_key, customer_name, email, phone, customer_note, subtotal_cents, total_cents, payment_driver, is_test, ship, shipping_cents, ship_address, tax_cents, tax_rate, tax_how, gift_card_cents)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     )
-    .bind(accessKey, customer.customer_name, customer.email, customer.phone, customer.customer_note, items, total, driver, isTest ? 1 : 0, delivery.ship ? 1 : 0, shipping, delivery.ship ? delivery.ship_address : '', taxCents, taxCents > 0 ? tax.tax_rate : 0, taxCents > 0 ? tax.tax_how : '')
+    .bind(accessKey, customer.customer_name, customer.email, customer.phone, customer.customer_note, items, total, driver, isTest ? 1 : 0, delivery.ship ? 1 : 0, shipping, delivery.ship ? delivery.ship_address : '', taxCents, taxCents > 0 ? tax.tax_rate : 0, taxCents > 0 ? tax.tax_how : '', gift)
     .first<{ id: number }>();
   if (!created) throw new Error('The order could not be saved.');
   const number = `${s.store.order_prefix}${1000 + created.id}`;
@@ -116,6 +122,28 @@ export async function createOrder(
         .prepare('INSERT INTO order_items (order_id, product_id, name, color, photo_key, unit_price_cents, quantity, line_total_cents) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(created.id, l.product.id, lineName(l.product.name, l.color), l.color, l.product.photos[0]?.key ?? null, l.unit, l.qty, l.line),
     ),
+  ]);
+  const order = await findOrder(db, number, accessKey);
+  if (!order) throw new Error('The order could not be read back.');
+  return order;
+}
+
+export async function createGiftCardOrder(db: D1Database, s: Settings, amountCents: number, customer: Customer, driver: string, isTest: boolean): Promise<Order> {
+  const accessKey = randomKey();
+  const created = await db
+    .prepare(
+      `INSERT INTO orders (access_key, customer_name, email, phone, customer_note, subtotal_cents, total_cents, payment_driver, is_test, kind)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'gift_card') RETURNING id`,
+    )
+    .bind(accessKey, customer.customer_name, customer.email, customer.phone, customer.customer_note, amountCents, amountCents, driver, isTest ? 1 : 0)
+    .first<{ id: number }>();
+  if (!created) throw new Error('The order could not be saved.');
+  const number = `${s.store.order_prefix}${1000 + created.id}`;
+  await db.batch([
+    db.prepare('UPDATE orders SET number = ? WHERE id = ?').bind(number, created.id),
+    db
+      .prepare('INSERT INTO order_items (order_id, product_id, name, color, photo_key, unit_price_cents, quantity, line_total_cents) VALUES (?, NULL, ?, \'\', NULL, ?, 1, ?)')
+      .bind(created.id, `Digital gift card (${moneyShort(amountCents)})`, amountCents, amountCents),
   ]);
   const order = await findOrder(db, number, accessKey);
   if (!order) throw new Error('The order could not be read back.');
@@ -144,7 +172,7 @@ async function withItems(db: D1Database, row: OrderRow): Promise<Order> {
 }
 
 export async function setPaymentLink(db: D1Database, order: Order, providerOrderId: string, payUrl: string, taxCents = order.tax_cents): Promise<Order> {
-  const total = order.subtotal_cents + order.shipping_cents + taxCents;
+  const total = order.subtotal_cents + order.shipping_cents + taxCents - order.gift_card_cents;
   await db
     .prepare("UPDATE orders SET provider_order_id = ?, provider_pay_url = ?, tax_cents = ?, total_cents = ? WHERE id = ? AND status = 'pending_payment'")
     .bind(providerOrderId, payUrl, taxCents, total, order.id)
@@ -157,7 +185,10 @@ export async function markPaid(db: D1Database, order: Order, reference: string):
     .prepare("UPDATE orders SET status = 'paid', paid_at = datetime('now'), payment_reference = ? WHERE id = ? AND status = 'pending_payment'")
     .bind(reference, order.id)
     .run();
-  return res.meta.changes === 1;
+  if (res.meta.changes !== 1) return false;
+  await activateCardsFor(db, order.id);
+  if (order.kind === 'gift_card') await db.prepare("UPDATE orders SET status = 'picked_up', picked_up_at = datetime('now') WHERE id = ? AND status = 'paid'").bind(order.id).run();
+  return true;
 }
 
 export async function cancelUnpaid(db: D1Database, order: Order, reason: string): Promise<Bag | null> {
@@ -166,6 +197,7 @@ export async function cancelUnpaid(db: D1Database, order: Order, reason: string)
     .bind(reason, order.id)
     .run();
   if (res.meta.changes !== 1) return null;
+  await db.batch(releaseStatements(db, order.id));
   const { results } = await db
     .prepare('SELECT product_id, color, quantity FROM order_items WHERE order_id = ? AND product_id IS NOT NULL')
     .bind(order.id)
@@ -249,13 +281,20 @@ export async function moveOrder(db: D1Database, number: string, to: OrderStatus,
     .bind(...(to === 'cancelled' ? [to, reason.trim().slice(0, 300) || 'Cancelled by the store.', order.id, order.status] : [to, order.id, order.status]))
     .run();
   if (res.meta.changes !== 1) throw new Error(`Order ${order.number} changed while saving. Please try again.`);
+  if (to === 'cancelled') {
+    await db.batch([
+      ...releaseStatements(db, order.id),
+      db.prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE order_id = ? AND status != 'void'").bind(`Order ${order.number} was cancelled.`, order.id),
+    ]);
+  }
   return (await ownerOrder(db, order.number))!;
 }
 
-type Steps = { id: number; number: string; status: OrderStatus; paid_at: string | null; ordered_at: string | null; ready_at: string | null; refunded_cents: number };
+type Steps = { id: number; number: string; status: OrderStatus; paid_at: string | null; ordered_at: string | null; ready_at: string | null; refunded_cents: number; gift_card_cents?: number; kind?: string };
 
 export function stepBefore(order: Omit<Steps, 'id' | 'number'>): OrderStatus | null {
   if (!order.paid_at || order.refunded_cents > 0) return null;
+  if (order.status === 'cancelled' && ((order.gift_card_cents ?? 0) > 0 || order.kind === 'gift_card')) return null;
   if (order.status === 'ordered') return 'paid';
   if (order.status === 'ready') return order.ordered_at ? 'ordered' : 'paid';
   if (order.status === 'picked_up' || order.status === 'cancelled') return order.ready_at ? 'ready' : order.ordered_at ? 'ordered' : 'paid';
@@ -264,7 +303,7 @@ export function stepBefore(order: Omit<Steps, 'id' | 'number'>): OrderStatus | n
 
 export async function moveOrderBack(db: D1Database, number: string, from: OrderStatus, to: OrderStatus): Promise<Order> {
   const order = await db
-    .prepare('SELECT id, number, status, paid_at, ordered_at, ready_at, refunded_cents FROM orders WHERE number = ?')
+    .prepare('SELECT id, number, status, paid_at, ordered_at, ready_at, refunded_cents, gift_card_cents, kind FROM orders WHERE number = ?')
     .bind(number.trim().toUpperCase())
     .first<Steps>();
   if (!order) throw new Error(`There is no order ${number}.`);

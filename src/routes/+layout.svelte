@@ -55,7 +55,7 @@
         <div class="menupanel" role="presentation" onclick={() => (menuOpen = false)}>
           <a href="/#shop">Shop all</a>
           {#each data.styles as c (c.slug)}<a href="/?cat={c.slug}#shop">{c.name}</a>{/each}
-          {#if s.store.gift_card_url}<a href="/gift-cards">Digital gift cards</a>{/if}
+          {#if s.store.gift_cards_on}<a href="/gift-cards">Digital gift cards</a>{/if}
           <span class="narrow-links">
             {#if s.about.enabled}<a href="/#about">About</a>{:else if partShown(s, 'how')}<a href="/#how">How it works</a>{/if}
             <a href="/#visit">Visit us</a>
@@ -82,7 +82,7 @@
         href={s.store.facebook_url}
         target="_blank"
         rel="noopener">Facebook</a
-      > · {/if}{#if s.store.gift_card_url}<a href="/gift-cards">Gift cards</a>{' · '}{/if}<a href="/shipping">Taxes &amp; shipping</a> · <a href="/policies">Store policies</a> · Website by HoggBuilt
+      > · {/if}{#if s.store.gift_cards_on}<a href="/gift-cards">Gift cards</a>{' · '}{/if}<a href="/shipping">Taxes &amp; shipping</a> · <a href="/policies">Store policies</a> · Website by HoggBuilt
   </div>
 </footer>
 {/if}

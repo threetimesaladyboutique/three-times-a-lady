@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ratePercent } from '$lib/taxRate';
-  import { money } from '$lib/money';
+  import { page } from '$app/state';
+  import { money, moneyShort } from '$lib/money';
   import { photoSrc } from '$lib/photos';
   import { fullAddress, leadTime } from '$lib/settings';
   import { trackingInfo } from '$lib/tracking';
@@ -9,6 +10,7 @@
   let { data }: { data: PageData } = $props();
   const s = $derived(data.settings);
   const o = $derived(data.order);
+  const publicHost = $derived(page.url.host.replace(/^www\./, ''));
   const paid = $derived(o.status !== 'pending_payment' && o.status !== 'cancelled');
   const lead = $derived(leadTime(s));
   const track = $derived(o.ship && o.status === 'picked_up' ? trackingInfo(o.tracking) : null);
@@ -39,7 +41,24 @@
         <h2>Thank <span class="script pk">you!</span></h2>
         <p>Your order <b>{o.number}</b> is in. Thank you!</p>
         {#if o.is_test}<p class="notice">This was a <b>test</b> order. No money was taken.</p>{/if}
+        {#if o.kind === 'gift_card'}
+          {#if data.giftCard}
+            <div class="giftcode" class:void={data.giftCard.void}>
+              <p class="script pk" style="font-size:28px;margin:0">{s.store.name}</p>
+              <p style="margin:4px 0">Digital gift card · <b>{moneyShort(data.giftCard.amount_cents)}</b></p>
+              {#if data.giftCard.to_name}<p style="margin:4px 0">For {data.giftCard.to_name}</p>{/if}
+              {#if data.giftCard.message}<p style="margin:4px 0;font-style:italic">“{data.giftCard.message}”</p>{/if}
+              <p class="code">{data.giftCard.code}</p>
+              <p class="smallnote" style="margin:0">Use this code at checkout on {publicHost}. Balance left: {money(data.giftCard.balance_cents)}</p>
+            </div>
+            {#if data.giftCard.void}<p class="notice sorry">This gift card has been voided. Please call the store.</p>
+            {:else}<p>Print this page, or copy the code and text or email it to them.</p>{/if}
+          {:else}
+            <p>Your gift card is being made. <a href={`?key=${o.access_key}`}>Refresh this page</a> in a moment.</p>
+          {/if}
+        {:else}
         <p><b>Status:</b> {(o.ship ? shipLabel : statusLabel)[o.status]}</p>
+        {/if}
         {#if o.refunded_cents > 0}<p class="notice">Refunded: <b>{money(o.refunded_cents)}</b></p>{/if}
       {:else if o.status === 'cancelled'}
         <h2>Order <span class="script pk">cancelled</span></h2>
@@ -61,8 +80,9 @@
       </ul>
       {#if o.ship}<div class="sumrow"><span>Shipping</span><span>{o.shipping_cents > 0 ? money(o.shipping_cents) : 'Free'}</span></div>{/if}
       {#if o.tax_cents > 0}<div class="sumrow"><span>Sales tax ({ratePercent(o.tax_rate)})</span><span>{money(o.tax_cents)}</span></div>{/if}
-      <div class="sumrow total"><span>Total</span><span>{money(o.total_cents)}</span></div>
-      {#if paid && o.ship}
+      {#if o.gift_card_cents > 0}<div class="sumrow"><span>Gift card</span><span>−{money(o.gift_card_cents)}</span></div>{/if}
+      <div class="sumrow total"><span>{o.gift_card_cents > 0 ? 'Total after gift card' : 'Total'}</span><span>{money(o.total_cents)}</span></div>
+      {#if paid && o.ship && o.kind !== 'gift_card'}
         <div style="text-align:left;margin-top:16px">
           <p>
             <b>What's next:</b>
@@ -72,7 +92,7 @@
           {#if track}<p><b>Tracking:</b> <a href={track.url} target="_blank" rel="noopener">{track.carrier ? `${track.carrier} ` : ''}{track.number}</a></p>{/if}
           {#if s.fulfillment.shipping_note}<p>{s.fulfillment.shipping_note}</p>{/if}
         </div>
-      {:else if paid}
+      {:else if paid && o.kind !== 'gift_card'}
         <div style="text-align:left;margin-top:16px">
           <p>
             <b>What's next:</b>

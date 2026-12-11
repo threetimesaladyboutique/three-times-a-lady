@@ -20,6 +20,7 @@ import { addedPurse, beforeChange, recentChanges, recordChange, undoChange, type
 import { makeUploadLink, UPLOAD_LINK_HOURS } from '$lib/server/owner/uploads';
 import { sendTestOrderEmail, type MailEnv } from '$lib/server/orderEmail';
 import { todayList } from '$lib/server/today';
+import { cardUses, GiftCardProblem, issueCard, listCards, voidCard, type GiftCard, type GiftCardUse } from '$lib/server/giftCards';
 
 export type ToolContext = { db: D1Database; bucket: R2Bucket; origin: string; fetcher?: typeof fetch; mail?: MailEnv };
 
@@ -58,7 +59,10 @@ export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'Change a heading or button further down the home page', do: 'update_store_settings section:"layout" changes:{shop_title, shop_script, how_title, step1_text, shop_button, …} (names from what_can_i_change; leave order and hidden to arrange_home_page)' },
   { she_says: 'New phone number, address or Facebook link', do: 'update_store_settings section:"store"' },
   { she_says: 'Turn on shipping for $9.95 / free shipping over $150 / turn off shipping', do: 'update_store_settings section:"fulfillment" {shipping_on:true, shipping_price:9.95} or {free_shipping_over:150} or {shipping_on:false}; store pickup on/off is {pickup_on:true/false} (pickup and shipping cannot both be off) (dollars; a price is needed before shipping can be on; one flat price per order)' },
-  { she_says: 'Sell gift cards / here is my Square eGift Card link', do: 'update_store_settings section:"store" {gift_card_url:"https://…", gift_card_text:"<her words, optional>"}; "" for gift_card_url takes the gift card link off the menu' },
+  { she_says: 'Turn gift cards on or off / change the words on the gift card page', do: 'update_store_settings section:"store" {gift_cards_on:true|false, gift_card_text:"<her words, optional>"}' },
+  { she_says: 'How much is left on a gift card / who bought gift cards', do: 'list_gift_cards (search:"<code, name or email>")' },
+  { she_says: 'Make a gift card for someone / move an old in-store gift card online', do: 'make_gift_card amount (dollars), to_name, note; read her the new code' },
+  { she_says: 'Cancel / void a gift card', do: 'confirm the code with her, then void_gift_card code, reason (it can never be used again)' },
   { she_says: 'What we say about sales tax', do: 'update_store_settings section:"policies" {taxes:"<her words>"} (shown on the Taxes | Shipping page)' },
   { she_says: 'Stop / start adding sales tax at checkout', do: 'update_store_settings section:"fulfillment" {collect_sales_tax:false} or {collect_sales_tax:true} (Arkansas rate from the ship-to street address)' },
   { she_says: 'Add Topanga / Jewelry / Shoes to the Shop the Store menu', do: 'add_style name; the menu lists every style that has something on the site, so give it items with update_purse style' },
@@ -511,6 +515,64 @@ export function buildServer(ctx: ToolContext): McpServer {
   );
 
   server.registerTool(
+    'list_gift_cards',
+    {
+      title: 'List gift cards',
+      description: 'Gift cards sold on the website or made by the owner, newest first, with code, balance left, who bought it, who it is for, and the orders it was used on. Pending (unpaid) gift card sales are left out.',
+      inputSchema: { search: z.string().max(60).optional().describe('Part of a code, a name or an email.') },
+      annotations: { readOnlyHint: true },
+    },
+    ({ search }) =>
+      run(async () => {
+        const cards = await listCards(ctx.db, search ?? '', 100);
+        const uses = await cardUses(ctx.db, cards.map((c) => c.id));
+        return cards.map((c) => giftCardCard(c, uses.get(c.id) ?? []));
+      }),
+  );
+
+  server.registerTool(
+    'make_gift_card',
+    {
+      title: 'Make a gift card',
+      description: 'Make a gift card that works right away, with no payment (a prize, a make-good, or moving a customer\'s old in-store gift card balance online). Only when the owner asks. Read her the new code.',
+      inputSchema: {
+        amount: z.number().min(1).max(500).describe('Dollars, like 50 or 25.5.'),
+        to_name: z.string().max(80).optional(),
+        note: z.string().max(300).optional().describe('Only the owner sees it.'),
+      },
+      annotations: { destructiveHint: false },
+    },
+    ({ amount, to_name, note }) =>
+      run(async () => {
+        try {
+          return giftCardCard(await issueCard(ctx.db, Math.round(amount * 100), to_name ?? '', note ?? ''), []);
+        } catch (e) {
+          if (e instanceof GiftCardProblem) throw new OwnerProblem(e.message);
+          throw e;
+        }
+      }),
+  );
+
+  server.registerTool(
+    'void_gift_card',
+    {
+      title: 'Void a gift card',
+      description: 'Stop a gift card from ever being used again. This cannot be undone. Only when the owner asks; confirm the code with her first. If the buyer is getting their money back, she refunds them in Square too.',
+      inputSchema: { code: z.string().min(12).max(40), reason: z.string().max(300).optional() },
+      annotations: { destructiveHint: true },
+    },
+    ({ code, reason }) =>
+      run(async () => {
+        try {
+          return giftCardCard(await voidCard(ctx.db, code, reason ?? ''), []);
+        } catch (e) {
+          if (e instanceof GiftCardProblem) throw new OwnerProblem(e.message);
+          throw e;
+        }
+      }),
+  );
+
+  server.registerTool(
     'add_style',
     {
       title: 'Add a purse style',
@@ -559,7 +621,7 @@ export function buildServer(ctx: ToolContext): McpServer {
     'get_store_settings',
     {
       title: 'Store settings',
-      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links (gift_card_url is her Square eGift Card page, gift_card_text the words on her gift card page); home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy and the sales tax note (taxes); catalog is lead time and showing sold purses; layout is the headings and button words for the rest of the home page (its order and hidden lists are changed with arrange_home_page).`,
+      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links (gift_cards_on turns her website gift cards on or off, gift_card_text is the words on her gift card page); home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy and the sales tax note (taxes); catalog is lead time and showing sold purses; layout is the headings and button words for the rest of the home page (its order and hidden lists are changed with arrange_home_page).`,
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -731,6 +793,22 @@ function card(ctx: ToolContext, p: Product, full: boolean) {
   };
 }
 
+function giftCardCard(c: GiftCard, uses: GiftCardUse[]) {
+  return {
+    code: c.code,
+    status: c.status === 'void' ? 'voided' : 'active',
+    amount: moneyShort(c.amount_cents),
+    balance_left: moneyShort(c.balance_cents),
+    bought_by: c.order_id ? { name: c.bought_by, email: c.bought_email } : null,
+    made_by_owner: c.order_id === null,
+    for: c.to_name || null,
+    note: c.note || null,
+    created: c.created_at,
+    void_reason: c.status === 'void' ? c.void_reason : null,
+    used_on: uses.map((u) => ({ order: u.order_number, amount: moneyShort(u.amount_cents), put_back: u.released_at !== null })),
+  };
+}
+
 function orderCard(o: Order) {
   return {
     number: o.number,
@@ -744,6 +822,8 @@ function orderCard(o: Order) {
     shipping: o.ship ? moneyShort(o.shipping_cents) : null,
     tracking: o.ship ? trackingInfo(o.tracking) : null,
     sales_tax: o.tax_cents > 0 ? { amount: moneyShort(o.tax_cents), rate: ratePercent(o.tax_rate), how: o.tax_how } : null,
+    gift_card_used: o.gift_card_cents > 0 ? moneyShort(o.gift_card_cents) : null,
+    gift_card_sale: o.kind === 'gift_card',
     total: moneyShort(o.total_cents),
     placed: o.created_at,
     paid: o.paid_at,

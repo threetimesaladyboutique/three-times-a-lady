@@ -1,10 +1,12 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { BAG_COOKIE, bagLines, serializeBag, subtotal } from '$lib/server/bag';
-import { cancelUnpaid, createOrder, NO_TAX, setPaymentLink, validateCustomer, validateShipping, type SalesTax } from '$lib/server/orders';
+import { cancelUnpaid, createOrder, findOrderById, markPaid, NO_TAX, setPaymentLink, validateCustomer, validateShipping, type SalesTax } from '$lib/server/orders';
 import { arkansasRate, assetTables, TaxAddressProblem, taxCents } from '$lib/server/tax/arkansas';
 import { storeToday } from '$lib/dates';
 import { pickupOffered, shippingCents } from '$lib/settings';
-import { orderUrl, paymentDriver, paymentUrl } from '$lib/server/payments';
+import { orderUrl, paymentDriver, paymentUrl, testPaymentsOn } from '$lib/server/payments';
+import { cardProblem, findCard, holdCard, releaseStaleHolds, type GiftCard } from '$lib/server/giftCards';
+import { tellOwnerAboutOrder } from '$lib/server/orderEmail';
 import { createPaymentLink, squareLive } from '$lib/server/square';
 import { publicOrigin } from '$lib/server/mcp/env';
 import type { Actions, PageServerLoad } from './$types';
@@ -27,7 +29,8 @@ export const actions: Actions = {
     const ship = shipCost !== null && (form.fulfillment === 'ship' || !pickupOffered(locals.settings));
     const shipping = validateShipping(form);
     if (ship && shipping.problem) errors.ship_address = shipping.problem;
-    const typed = { ...customer, ...shipping.fields, fulfillment: ship ? 'ship' : 'pickup' };
+    const giftCode = String(form.gift_code ?? '').trim().slice(0, 40);
+    const typed = { ...customer, ...shipping.fields, fulfillment: ship ? 'ship' : 'pickup', gift_code: giftCode };
     if (Object.keys(errors).length > 0) return fail(422, { customer: typed, errors });
     const env = platform!.env;
     const s = locals.settings;
@@ -45,23 +48,51 @@ export const actions: Actions = {
         return fail(503, { customer: typed, errors: {} as typeof errors, payProblem: 'We couldn’t work out the sales tax just now. Your bag is safe. Please try again in a minute, or call the store.' });
       }
     }
-    let driver: ReturnType<typeof paymentDriver>;
+    let card: GiftCard | null = null;
+    let giftCents = 0;
+    if (giftCode) {
+      card = s.store.gift_cards_on ? await findCard(locals.db, giftCode) : null;
+      if (card) {
+        for (const id of await releaseStaleHolds(locals.db, card.id)) {
+          const stale = await findOrderById(locals.db, id);
+          if (stale) await cancelUnpaid(locals.db, stale, 'A newer checkout used the same gift card.');
+        }
+        card = await findCard(locals.db, card.code);
+      }
+      const problem = cardProblem(card);
+      if (problem) return fail(422, { customer: typed, errors: { ...errors, gift_code: problem } });
+      giftCents = Math.min(card!.balance_cents, subtotal(lines) + (ship ? (shipCost ?? 0) : 0) + tax.tax_cents);
+    }
+    const allOnCard = card !== null && giftCents === subtotal(lines) + (ship ? (shipCost ?? 0) : 0) + tax.tax_cents;
+    let driver: ReturnType<typeof paymentDriver> | 'gift_card';
     try {
-      driver = paymentDriver(env);
+      driver = allOnCard ? 'gift_card' : paymentDriver(env);
     } catch (e) {
       console.error('Checkout is not set up', e instanceof Error ? e.message : e);
       return fail(503, { customer: typed, errors: {} as typeof errors, payProblem: 'Card checkout is being set up right now. Your bag is safe. Please call the store to order, or try again later.' });
     }
-    let order = await createOrder(locals.db, locals.settings, lines, customer, driver, driver === 'test' || !squareLive(env), {
+    const isTest = driver === 'test' || (driver === 'gift_card' ? testPaymentsOn(env) || !squareLive(env) : !squareLive(env));
+    let order = await createOrder(locals.db, locals.settings, lines, customer, driver, isTest, {
       ship,
       ship_address: ship ? shipping.address : '',
       shipping_cents: ship ? (shipCost ?? 0) : 0,
-    }, tax);
+    }, tax, giftCents);
+    if (card && !(await holdCard(locals.db, card.id, order.id, order.gift_card_cents))) {
+      const restored = await cancelUnpaid(locals.db, order, 'The gift card balance changed.');
+      if (restored) cookies.set(BAG_COOKIE, serializeBag(restored), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
+      return fail(409, { customer: typed, errors: { gift_code: 'That gift card’s balance just changed. Please try again.' } as typeof errors });
+    }
+    if (driver === 'gift_card') {
+      if (await markPaid(locals.db, order, `gift-card-${card!.code.slice(-4)}`)) console.log(await tellOwnerAboutOrder(env, s, (await findOrderById(locals.db, order.id))!));
+      cookies.delete(BAG_COOKIE, { path: '/' });
+      redirect(303, orderUrl(order));
+    }
     if (driver === 'square') {
       try {
         const link = await createPaymentLink(env, order, `${publicOrigin(env)}${orderUrl(order)}`);
-        const squareTax = order.tax_cents > 0 ? link.taxCents : order.tax_cents;
-        if (squareTax === null || Math.abs(squareTax - order.tax_cents) > lines.length + 2 || (link.totalCents !== null && link.totalCents !== order.subtotal_cents + order.shipping_cents + squareTax)) {
+        const squareTax = order.gift_card_cents > 0 ? order.tax_cents : order.tax_cents > 0 ? link.taxCents : order.tax_cents;
+        const expected = order.subtotal_cents + order.shipping_cents + (squareTax ?? 0) - order.gift_card_cents;
+        if (squareTax === null || Math.abs(squareTax - order.tax_cents) > lines.length + 2 || (link.totalCents !== null && link.totalCents !== expected) || (order.gift_card_cents > 0 && link.totalCents === null)) {
           throw new Error(`Square total ${link.totalCents} (tax ${link.taxCents}) does not match order ${order.number} total ${order.total_cents} (tax ${order.tax_cents})`);
         }
         order = await setPaymentLink(locals.db, order, link.orderId, link.url, squareTax);

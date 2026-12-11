@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { findOrder, markPaid } from '$lib/server/orders';
+import { findOrder, isPaid, markPaid } from '$lib/server/orders';
+import { cardForOrder } from '$lib/server/giftCards';
 import { paymentUrl } from '$lib/server/payments';
 import { squarePaidReference } from '$lib/server/square';
 import { tellOwnerAboutOrder } from '$lib/server/orderEmail';
@@ -20,5 +21,10 @@ export const load: PageServerLoad = async ({ locals, params, url, platform }) =>
       console.error('Square check failed', order.number, e instanceof Error ? e.message : e);
     }
   }
-  return { order, payUrl: order.status === 'pending_payment' ? paymentUrl(order) : null };
+  const card = order.kind === 'gift_card' && isPaid(order) ? await cardForOrder(locals.db, order.id) : null;
+  return {
+    order,
+    payUrl: order.status === 'pending_payment' ? paymentUrl(order) : null,
+    giftCard: card && card.status !== 'pending' ? { code: card.code, amount_cents: card.amount_cents, balance_cents: card.balance_cents, to_name: card.to_name, message: card.message, void: card.status === 'void' } : null,
+  };
 };

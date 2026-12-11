@@ -182,9 +182,9 @@
 
 <section class="apanel" aria-labelledby="gift">
 <h2 id="gift">Gift cards</h2>
-<p class="help">Sell digital gift cards through Square: turn on eGift Cards in your Square Dashboard, then paste the link to your eGift Card page here. A “Digital gift cards” link shows in your Shop the Store menu once the link is saved.</p>
+<p class="help">Sell your own digital gift cards on the website. Shoppers pay by card and get a code to use at checkout. See every card and its balance under <a href="/admin/gift-cards">Gift cards</a>.</p>
 <form method="post" action="?/gift" class="stack" use:enhance={keep}>
-  <div class="field"><label for="gift-url">Square eGift Card page link</label><input id="gift-url" name="gift_card_url" value={gift.gift_card_url} inputmode="url" autocomplete="off" placeholder="https://squareup.com/gift/…" /></div>
+  <label class="check"><input type="checkbox" name="gift_cards_on" checked={gift.gift_cards_on} /> Sell gift cards on the website (adds “Digital gift cards” to the Shop the Store menu)</label>
   <div class="field"><label for="gift-text">Words on your gift card page <span class="hint">(leave empty for ours)</span></label><textarea id="gift-text" name="gift_card_text" rows="3" maxlength="2000">{gift.gift_card_text}</textarea></div>
   <button class="btn btn-hot" type="submit">Save gift cards</button>
 </form>
