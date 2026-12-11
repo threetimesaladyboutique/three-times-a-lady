@@ -30,7 +30,7 @@
     {#if s.catalog.made_to_order}
       <div class="panel policy">
         <h3>When your order is ready</h3>
-        <p>Each purse is ordered just for you.{lead ? ` It is ready in about ${lead}.` : ''} We let you know as soon as it is in.</p>
+        <p>{lead ? `Allow about ${lead} for your purse. ` : ''}We let you know as soon as it’s ready.</p>
       </div>
     {/if}
     <div class="panel policy">

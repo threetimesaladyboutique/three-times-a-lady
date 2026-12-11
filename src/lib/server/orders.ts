@@ -214,7 +214,7 @@ export function shopperStatus(o: Pick<Order, 'status'> & { ship?: boolean }): st
   if (o.ship && o.status === 'ordered') return 'Ordered. It’s on its way to your door soon.';
   return {
     pending_payment: 'Waiting for payment',
-    paid: 'Paid. We’re ordering it for you.',
+    paid: 'Paid. We’re getting it ready for you.',
     ordered: 'Ordered. We’ll let you know when it’s in.',
     ready: 'Ready for pickup',
     picked_up: 'Picked up',
