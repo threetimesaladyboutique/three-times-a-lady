@@ -16,6 +16,9 @@ export type StoreEnv = {
   SQUARE_WEBHOOK_SIGNATURE_KEY?: string;
   EMAIL?: unknown;
   ORDER_EMAIL_FROM?: string;
+  RESEND_API_KEY?: string;
+  RESEND_API_URL?: string;
+  NEWS_DAILY_CAP?: string;
   OAUTH_PROVIDER?: OAuthHelpers;
 };
 

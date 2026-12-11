@@ -16,6 +16,7 @@
       "gift_card_url": "",
       "gift_card_text": "",
       "gift_cards_on": true,
+      "online_only": true,
       "award_text": "Voted Best Boutique in Northeast Arkansas 2026",
       "order_prefix": "TTL-",
       "notify_emails": [],
@@ -33,7 +34,7 @@
     "home": {
       "hero_title": "Handbags made for",
       "hero_script": "every Lady",
-      "hero_text": "Shop Pamela's purses online, then pick yours up at the boutique on Race Street in Jonesboro.",
+      "hero_text": "Shop Pamela's purses online and we'll ship yours straight to your door.",
       "hero_photo_note": "Hero photo goes here",
       "watermark": "Lady",
       "seal_text": "BEST BOUTIQUE · NE ARKANSAS · 2026 ·",
@@ -101,7 +102,7 @@
       "facts": [
         {
           "big": "Jonesboro",
-          "small": "2111 Race Street, Suite 4"
+          "small": "Online boutique, shipped to your door"
         },
         {
           "big": "Purses",

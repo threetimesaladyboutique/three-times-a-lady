@@ -208,7 +208,7 @@
           </p>
         {/if}
         <button class="btn btn-hot" type="submit" style="font-size:18px;min-height:56px">Continue to payment</button>
-        <p class="smallnote">{data.pickup ? 'Returns, pickup and privacy' : 'Returns, shipping and privacy'}: see our <a href="/policies" style="text-decoration:underline">store policies</a>.</p>
+        <p class="smallnote">{data.pickup ? 'Returns, pickup and privacy' : 'Returns, shipping and privacy'}: see our <a href="/policies" style="text-decoration:underline">store policies</a> and <a href="/shipping" style="text-decoration:underline">taxes &amp; shipping</a>.</p>
       </form>
       <Summary
         lines={data.lines.map((l) => ({ name: l.color ? `${l.product.name} (${l.color})` : l.product.name, photo: photoForColor(l.product.photos, l.color)?.key ?? null, qty: l.qty, line: l.line }))}

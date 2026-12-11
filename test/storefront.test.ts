@@ -69,7 +69,7 @@ describe('the shelf', () => {
 
   it('serves photos through Cloudflare resizing only when it is on', () => {
     expect(photoSrc('samples/tote-01.jpg', 'medium', false)).toBe('/photos/samples/tote-01.jpg');
-    expect(photoSrc('samples/tote-01.jpg', 'medium', true)).toBe('/cdn-cgi/image/width=640,fit=scale-down,format=auto/photos/samples/tote-01.jpg');
+    expect(photoSrc('samples/tote-01.jpg', 'medium', true)).toBe('/cdn-cgi/image/width=640,fit=scale-down,format=auto,onerror=redirect/photos/samples/tote-01.jpg');
   });
 });
 

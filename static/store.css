@@ -518,3 +518,5 @@ form .leadbox{margin:0 0 14px}
 @media print{header,footer,.promo,.btn,.copycode{display:none!important}}
 [data-look=lady] .hero.dark .ribbon{z-index:1}
 [data-look=lady] .hero.dark:has(.ribbon):after{bottom:72px}
+
+.footsignup{max-width:640px;margin:0 auto 28px;text-align:left}

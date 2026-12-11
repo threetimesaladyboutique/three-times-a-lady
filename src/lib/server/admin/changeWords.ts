@@ -44,6 +44,7 @@ const SWITCHES: Record<string, [string, string]> = {
   'fulfillment.shipping_on': ['Shipping turned on', 'Shipping turned off'],
   'fulfillment.pickup_on': ['Store pickup turned on', 'Store pickup turned off'],
   'fulfillment.collect_sales_tax': ['Sales tax turned on', 'Sales tax turned off'],
+  'store.online_only': ['Your shop is online only now (address, hours and pickup are hidden)', 'Your shop shows its address, hours and Visit section again'],
   'store.gift_cards_on': ['Gift cards are for sale on your website', 'Gift cards are no longer for sale on your website'],
 };
 

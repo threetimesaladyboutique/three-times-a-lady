@@ -3,7 +3,7 @@
   import Visit from '$lib/components/Visit.svelte';
   import { moneyShort } from '$lib/money';
   import { photoSrc } from '$lib/photos';
-  import { activeBanner, leadTime, motif, pickupOffered, shippingOffered } from '$lib/settings';
+  import { activeBanner, leadTime, motif, onlineOnly, pickupOffered, shippingOffered } from '$lib/settings';
   import { effectivePriceOf } from '$lib/price';
   import { sealTextFit } from '$lib/seal';
   import { pageOrder, partShown } from '$lib/pageLayout';
@@ -68,7 +68,7 @@
       {#if home.hero_text}<p>{home.hero_text}</p>{/if}
       <div class="row">
         <a class="btn btn-hot" href="#shop">{words.shop_button || 'Shop the purses'}</a>
-        {#if about.enabled}<a class="btn btn-line" href="#about">{about.button || 'About us'}</a>{:else}<a class="btn btn-line" href="#visit">Hours &amp; directions</a>{/if}
+        {#if about.enabled}<a class="btn btn-line" href="#about">{about.button || 'About us'}</a>{:else}<a class="btn btn-line" href="#visit">{onlineOnly(s) ? 'Contact us' : 'Hours & directions'}</a>{/if}
       </div>
       {#if home.ticks.length}<ul class="ticks">
           {#each home.ticks as t}<li><svg width="16" height="16" aria-hidden="true"><use href="#sp" /></svg>{t}</li>{/each}

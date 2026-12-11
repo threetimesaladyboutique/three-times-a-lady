@@ -3,7 +3,8 @@
   import SvgDefs from '$lib/components/SvgDefs.svelte';
   import Lockup from '$lib/components/Lockup.svelte';
   import '$lib/fonts.css';
-  import { fullAddress, headerLockup, motif, telHref, themeCss } from '$lib/settings';
+  import { fullAddress, headerLockup, motif, onlineOnly, telHref, themeCss } from '$lib/settings';
+  import EmailSignup from '$lib/components/EmailSignup.svelte';
   import { partShown } from '$lib/pageLayout';
   import { page } from '$app/state';
   import type { LayoutData } from './$types';
@@ -28,7 +29,7 @@
 
 <svelte:head>
   <title>{s.store.name}</title>
-  <meta name="description" content={`${s.store.name} — ${fullAddress(s)}`} />
+  <meta name="description" content={onlineOnly(s) ? `${s.store.name}: an online boutique${s.store.city ? ` from ${s.store.city}${s.store.state ? `, ${s.store.state}` : ''}` : ''}, shipped to your door.` : `${s.store.name} — ${fullAddress(s)}`} />
   {#if s.store.icon}<link rel="icon" type="image/png" href={s.store.icon} />{/if}
   {@html themeTag}
 </svelte:head>
@@ -63,13 +64,12 @@
           {#if s.store.gift_cards_on}<a href="/gift-cards">Digital gift cards</a>{/if}
           <span class="narrow-links">
             {#if s.about.enabled}<a href="/#about">About</a>{:else if partShown(s, 'how')}<a href="/#how">How it works</a>{/if}
-            <a href="/#visit">Visit us</a>
+            <a href="/#visit">{onlineOnly(s) ? 'Contact us' : 'Visit us'}</a>
           </span>
         </div>
       </details>
-      <a class="navtax" href="/shipping">Taxes | Shipping</a>
       {#if s.about.enabled}<a href="/#about">About</a>{:else if partShown(s, 'how')}<a href="/#how">How it works</a>{/if}
-      <a href="/#visit">Visit us</a>
+      <a href="/#visit">{onlineOnly(s) ? 'Contact us' : 'Visit us'}</a>
       <a class="bagbtn" href="/bag" aria-label={`Your bag, ${bagCount} ${bagCount === 1 ? 'item' : 'items'}`}>Bag <span id="count">{bagCount}</span></a>
     </nav>
   </div>
@@ -83,7 +83,7 @@
   <div class="wrap">
     {#if lockup}<div class="lockup stacked"><Lockup {lockup} /></div>
     {:else if footLogo}<img class="foot-logo" src={footLogo} alt={s.store.name} loading="lazy" />
-    {/if}{fullAddress(s)}{#if s.store.phone}<br /><a class="foot-phone" href={telHref(s)}>{s.store.phone}</a>{/if}<br />{#if s.store.facebook_url}<a
+    {/if}{#if page.url.pathname !== '/'}<div class="footsignup"><EmailSignup tone="dark" source="footer" /></div>{/if}{onlineOnly(s) ? `Online boutique${s.store.city ? ` · ${s.store.city}${s.store.state ? `, ${s.store.state}` : ''}` : ''}` : fullAddress(s)}{#if s.store.phone}<br /><a class="foot-phone" href={telHref(s)}>{s.store.phone}</a>{/if}<br />{#if s.store.facebook_url}<a
         href={s.store.facebook_url}
         target="_blank"
         rel="noopener">Facebook</a

@@ -20,6 +20,11 @@ import { addedPurse, beforeChange, recentChanges, recordChange, undoChange, type
 import { makeUploadLink, UPLOAD_LINK_HOURS } from '$lib/server/owner/uploads';
 import { sendTestOrderEmail, type MailEnv } from '$lib/server/orderEmail';
 import { todayList } from '$lib/server/today';
+import { tellShopperItShipped } from '$lib/server/shopperEmail';
+import { listSubscribers, subscriberCount } from '$lib/server/owner/subscribers';
+import { getBlast, listBlasts, notReady, saveDraft } from '$lib/server/owner/blasts';
+import { blastProgress, MAX_BODY, MAX_BUTTON_TEXT, MAX_SUBJECT } from '$lib/emailBlast';
+import { dailyCap, sendingOff } from '$lib/server/resend';
 import { ALREADY_PAID, cancelOrderAndLink, paidAfterCancel, type CancelResult, type SquareEnv } from '$lib/server/square';
 import { cardUses, GiftCardProblem, issueCard, listCards, voidCard, type GiftCard, type GiftCardUse } from '$lib/server/giftCards';
 
@@ -78,6 +83,8 @@ export const CHANGE_GUIDE: { she_says: string; do: string }[] = [
   { she_says: 'What orders do I have?', do: 'list_orders (open orders by default)' },
   { she_says: 'Am I getting order emails? / turn on order emails', do: 'test_order_email (sends her a sample; if it says off or failed, it says why). Turning them on is step 7 of SETUP-PASTE.md' },
   { she_says: 'I ordered it / it came in / they picked it up', do: 'update_order status "ordered" / "ready" / "picked_up"' },
+  { she_says: 'How many people are on my email list? / who signed up?', do: 'list_subscribers (the count, the newest sign-ups and her past emails)' },
+  { she_says: 'Write an email to my customers about the new arrivals / a sale', do: 'draft_email_blast subject, message, optional button_text and button_link. It only saves a draft: she adds photos, looks at it and sends it herself in her store manager under Email list' },
 ];
 
 const GUIDE_TEXT = CHANGE_GUIDE.map((g) => `- "${g.she_says}" → ${g.do}`).join('\n');
@@ -90,7 +97,8 @@ ${GUIDE_TEXT}
 
 Adding a purse: from her photos, suggest a short name and a warm two-paragraph description, pick the style from store_summary, and use the price she gave. Unless she already said to post it, show her the name, price and description in one message and ask before calling add_purse. Send one photo with add_purse and the rest with add_photos, one per call. If a photo is more than about 2 MB, or she has several, give her the photo upload link (photo_upload_link) instead: the store handles big photos best that way. A call over 24 MB is refused. If you can't pass photos, call add_purse without them: the purse waits as a draft, and the link it returns lets her pick the photos on her phone, which puts it on the site. If add_purse times out or fails, calling it again with the same name and price is safe: it returns the purse already saved, adds any photos it is missing, and never makes a second copy.
 Prices are in US dollars. "sold" marks a one-of-a-kind purse as sold; "hidden" takes it off the site. Sample purses are placeholders; offer to remove them with remove_sample_purses once she has her own.
-Orders: move an order to "ordered" when she orders it from her supplier, "ready" when it arrives, and "picked_up" when the customer has it. For an order marked ship (it has a ship_address), she orders it from her supplier shipped straight to that address: give her the address, move it to "ordered" when she orders it, then "picked_up" when it has shipped (skip "ready"). Never mention suppliers to shoppers, or say a purse is ordered in for them, in anything shoppers see (descriptions, banners, messages): say it arrives in about the lead time instead. Only cancel an order when she asks to.
+Orders: move an order to "ordered" when she orders it from her supplier, "ready" when it arrives, and "picked_up" when the customer has it. For an order marked ship (it has a ship_address), she orders it from her supplier shipped straight to that address: give her the address, move it to "ordered" when she orders it, then "picked_up" when it has shipped (skip "ready"). Never mention suppliers to shoppers, or say a purse is ordered in for them, in anything shoppers see (descriptions, banners, messages): say it arrives in about the lead time instead. Only cancel an order when she asks to. Marking a shipped order "picked_up" emails the customer that it shipped (with the tracking link when there is one) once the store's email sending is connected; the result says so under customer_email.
+Email list: shoppers sign up on her website. You can write an email for her with draft_email_blast, but you can never send one: read her the draft, then tell her to open Email list in her store manager to add photos, check the preview and press send. Never add people to the list yourself.
 Undo: every change to purses, photos and store settings is saved in a history. When she says "undo that", "put it back" or "I liked it better before", call undo_change: with no id it undoes her most recent change, and you can undo again to step further back. To undo something older, call recent_changes and pass its change_id. Undoing an undo puts the change back. If undo_change says something was changed again since, tell her in plain words and undo the later change first. Order changes and emails to customers can't be undone. Changes to the website's code are not in this history; whoever set up her store rolls those back.
 After a change, give her the website link so she can see it. If something she wants isn't in this list (a new kind of page or a new kind of section), tell her it's not something you can change yet and that whoever set up her store can add it.`;
 
@@ -524,7 +532,9 @@ export function buildServer(ctx: ToolContext): McpServer {
         const now = await ownerOrder(ctx.db, number);
         if (now && !now.ship && tracking?.trim()) throw new OwnerProblem(`Order ${now.number} is not a shipped order, so it has no tracking number.`);
         const order = now && now.status === to && tracking?.trim() ? now : await ownerMove(ctx.db, number, to);
-        return orderCard(tracking?.trim() ? await ownerTracking(ctx.db, order.number, tracking) : order);
+        const moved = tracking?.trim() ? await ownerTracking(ctx.db, order.number, tracking) : order;
+        const emailed = to === 'picked_up' && ctx.mail ? await tellShopperItShipped(ctx.mail, await loadSettings(ctx.db), ctx.db, moved, ctx.fetcher) : '';
+        return emailed ? { ...orderCard(moved), customer_email: emailed } : orderCard(moved);
       }),
   );
 
@@ -602,6 +612,62 @@ export function buildServer(ctx: ToolContext): McpServer {
   );
 
   server.registerTool(
+    'list_subscribers',
+    {
+      title: 'Email list',
+      description: 'Her email list: how many shoppers are signed up, the newest sign-ups, her past emails with how many people each reached, and whether sending is connected. Read only. Shoppers join on her website; she adds or removes people in her store manager under Email list.',
+      inputSchema: { limit: z.number().int().min(1).max(100).default(20).describe('How many of the newest sign-ups to list.') },
+      annotations: { readOnlyHint: true },
+    },
+    ({ limit }) =>
+      run(async () => {
+        const cap = dailyCap(ctx.mail ?? {});
+        const off = ctx.mail ? sendingOff(ctx.mail, await loadSettings(ctx.db)) : 'this connection has no email sender';
+        return {
+          subscribed: await subscriberCount(ctx.db),
+          newest: (await listSubscribers(ctx.db, '', limit)).map((s) => ({ email: s.email, first_name: s.name || null, signed_up: s.created_at, where: s.source })),
+          emails: (await listBlasts(ctx.db, 10)).map((b) => ({ id: b.id, subject: b.subject, status: b.status, progress: blastProgress(b, cap), sent: b.sent_at })),
+          sending: off ? `Not connected yet: ${off}. Whoever set up her store connects it.` : `Connected. Up to ${cap} emails go out a day.`,
+          manage: `${ctx.origin}/admin/emails`,
+        };
+      }),
+  );
+
+  server.registerTool(
+    'draft_email_blast',
+    {
+      title: 'Draft an email to her list',
+      description:
+        'Save a draft of an email to her email list. It is never sent from here: she opens Email list in her store manager, adds photos if she wants, checks the preview and sends it herself. Write the message as plain text in her voice, with a blank line between paragraphs. Never mention suppliers or that purses are ordered in. Pass draft_id to change a draft you already made instead of making a second one.',
+      inputSchema: {
+        subject: z.string().min(2).max(MAX_SUBJECT).describe('The subject line shoppers see in their inbox.'),
+        message: z.string().min(2).max(MAX_BODY).describe('Plain text. A blank line starts a new paragraph.'),
+        button_text: z.string().max(MAX_BUTTON_TEXT).optional().describe('Words on an optional button, like "Shop new arrivals".'),
+        button_link: z.string().max(500).optional().describe('Where the button goes: a page on her site (a purse link from list_purses, or "/" for the home page).'),
+        draft_id: z.number().int().optional().describe('A draft made earlier with this tool, to replace its words.'),
+      },
+      annotations: { destructiveHint: false },
+    },
+    ({ subject, message, button_text, button_link, draft_id }) =>
+      run(async () => {
+        const fields = { subject, body: message, button_text: button_text ?? '', button_url: button_link ?? '' };
+        const problem = notReady({ subject: subject.trim(), body: message.trim(), button_text: fields.button_text.trim(), button_url: fields.button_url.trim() });
+        if (problem) throw new OwnerProblem(problem);
+        if (draft_id !== undefined && (await getBlast(ctx.db, draft_id)).made_by !== 'muse') throw new OwnerProblem('That draft is one she wrote herself, so it is left alone. Leave out draft_id to save a new draft.');
+        const draft = await saveDraft(ctx.db, ctx.origin, draft_id ?? null, fields, 'muse');
+        return {
+          draft_id: draft.id,
+          subject: draft.subject,
+          message: draft.body,
+          button: draft.button_text ? { text: draft.button_text, link: draft.button_url } : null,
+          status: 'draft',
+          would_go_to: await subscriberCount(ctx.db),
+          next: `Not sent. She opens ${ctx.origin}/admin/emails?draft=${draft.id} to add photos, check the preview and send it.`,
+        };
+      }),
+  );
+
+  server.registerTool(
     'add_style',
     {
       title: 'Add a purse style',
@@ -650,7 +716,7 @@ export function buildServer(ctx: ToolContext): McpServer {
     'get_store_settings',
     {
       title: 'Store settings',
-      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links (gift_cards_on turns her website gift cards on or off, gift_card_text is the words on her gift card page); home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy and the sales tax note (taxes); catalog is lead time and showing sold purses; layout is the headings and button words for the rest of the home page (its order and hidden lists are changed with arrange_home_page).`,
+      description: `Everything on the website she can change in words, with current values: ${EDITABLE_SECTIONS.join(', ')}. Store is name, address, phone and links (online_only true hides her address, hours, Visit section and pickup because her shop is online only; gift_cards_on turns her website gift cards on or off, gift_card_text is the words on her gift card page); home is the words at the top of the home page; about is her Meet section; banner is the announcement bar; hours are her open hours; closures are days the shop is closed; fulfillment is pickup instructions, pickup_on, and shipping (shipping_on, shipping_price, free_shipping_over in dollars, shipping_note); policies is the return policy and the sales tax note (taxes); catalog is lead time and showing sold purses; layout is the headings and button words for the rest of the home page (its order and hidden lists are changed with arrange_home_page).`,
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },

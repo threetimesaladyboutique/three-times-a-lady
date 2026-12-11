@@ -6,6 +6,10 @@ import { inAdmin } from '$lib/adminArea';
 import { settleBag } from './bagOrder.server';
 import type { LayoutServerLoad } from './$types';
 
+function resizableHost(host: string): boolean {
+  return host.includes('.') && !host.endsWith('.workers.dev') && !/^[\d.:]+$/.test(host) && host !== 'localhost';
+}
+
 export const load: LayoutServerLoad = async ({ locals, platform, url, route, request, cookies }) => {
   const admin = inAdmin(route.id, url.pathname);
   if (!admin) await settleBag(locals, cookies);
@@ -16,7 +20,7 @@ export const load: LayoutServerLoad = async ({ locals, platform, url, route, req
   return {
     settings: request.method === 'GET' ? locals.settings : await loadSettings(locals.db),
     bagCount: bagCount(locals.bag),
-    resizing: platform?.env.IMAGE_RESIZING === 'on',
+    resizing: platform?.env.IMAGE_RESIZING === 'on' && resizableHost(url.hostname),
     testMode: !realPaymentsOn(platform?.env),
     hasSamples: samples !== null,
     admin,
