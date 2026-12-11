@@ -12,5 +12,6 @@
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "ce16cfb0309a406483b9189bcc90397f" }],
   "send_email": [{ "name": "EMAIL" }],
   "triggers": { "crons": ["0 13 * * *"] },
-  "vars": { "IMAGE_RESIZING": "off" }
+  "vars": { "IMAGE_RESIZING": "off" },
+  "keep_vars": true
 }
