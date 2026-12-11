@@ -20,7 +20,7 @@ import { addedPurse, beforeChange, recentChanges, recordChange, undoChange, type
 import { makeUploadLink, UPLOAD_LINK_HOURS } from '$lib/server/owner/uploads';
 import { sendTestOrderEmail, type MailEnv } from '$lib/server/orderEmail';
 import { todayList } from '$lib/server/today';
-import { cancelOrderAndLink, paidAfterCancel, type SquareEnv } from '$lib/server/square';
+import { ALREADY_PAID, cancelOrderAndLink, paidAfterCancel, type CancelResult, type SquareEnv } from '$lib/server/square';
 import { cardUses, GiftCardProblem, issueCard, listCards, voidCard, type GiftCard, type GiftCardUse } from '$lib/server/giftCards';
 
 export type ToolContext = { db: D1Database; bucket: R2Bucket; origin: string; fetcher?: typeof fetch; mail?: MailEnv; square?: SquareEnv; testMode?: boolean };
@@ -536,7 +536,11 @@ export function buildServer(ctx: ToolContext): McpServer {
       inputSchema: { number: z.string().min(3).max(30), reason: z.string().min(2).max(300).describe('Shown to the customer, like "This purse is no longer made."') },
       annotations: { destructiveHint: true },
     },
-    ({ number, reason }) => run(async () => orderCard(await ownerCancel(ctx, number, reason))),
+    ({ number, reason }) =>
+      run(async () => {
+        const order = await ownerCancel(ctx, number, reason);
+        return order.was_already_paid ? { not_cancelled: `${ALREADY_PAID} Tell her the customer paid for it in Square. To stop the order now, call cancel_order again and refund the payment in her Square app.`, ...orderCard(order) } : orderCard(order);
+      }),
   );
 
   server.registerTool(
@@ -792,9 +796,9 @@ async function ownerMove(db: D1Database, number: string, to: OrderStatus, reason
   }
 }
 
-async function ownerCancel(ctx: ToolContext, number: string, reason: string): Promise<Order> {
+async function ownerCancel(ctx: ToolContext, number: string, reason: string): Promise<CancelResult> {
   try {
-    return await cancelOrderAndLink(ctx.square ?? {}, ctx.db, number, reason);
+    return await cancelOrderAndLink({ ...ctx.mail, ...ctx.square }, ctx.db, number, reason);
   } catch (e) {
     throw new OwnerProblem((e as Error).message);
   }

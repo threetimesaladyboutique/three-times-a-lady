@@ -2,6 +2,7 @@ import { ratePercent } from '$lib/taxRate';
 import type { Settings } from '$lib/settings';
 import { money } from '$lib/money';
 import type { Order } from './orders';
+import { cardForOrder, type GiftCard } from './giftCards';
 import { morningEmail, type Today } from './today';
 
 export type OrderMail = { to: string[]; from: string; subject: string; text: string };
@@ -19,7 +20,10 @@ export function orderEmailsOff(env: MailEnv, s: Settings): string | null {
   return null;
 }
 
-export function newOrderEmail(s: Settings, order: Order, origin: string): Omit<OrderMail, 'to' | 'from'> {
+export type SoldCard = Pick<GiftCard, 'code' | 'status' | 'to_name' | 'message'>;
+
+export function newOrderEmail(s: Settings, order: Order, origin: string, card: SoldCard | null = null): Omit<OrderMail, 'to' | 'from'> {
+  const code = card?.status === 'active' ? card.code : null;
   const items = order.items.map((i) => `- ${i.quantity} × ${i.name}: ${money(i.line_total_cents)}`);
   const lines = [
     order.kind === 'gift_card' ? `${order.customer_name} just bought a digital gift card (order ${order.number}).` : `${order.customer_name} just paid for order ${order.number}.`,
@@ -30,7 +34,16 @@ export function newOrderEmail(s: Settings, order: Order, origin: string): Omit<O
     order.tax_cents > 0 ? `Sales tax (${ratePercent(order.tax_rate)}): ${money(order.tax_cents)}${order.tax_how === 'zip_highest' ? ' (the street address didn’t match the state’s list exactly, so the highest rate that could apply was used)' : ''}` : '',
     order.gift_card_cents > 0 ? `Gift card: -${money(order.gift_card_cents)}` : '',
     `${order.gift_card_cents > 0 ? 'Paid by card' : 'Total'}: ${money(order.total_cents)}`,
-    order.kind === 'gift_card' ? `\nThis was a gift card sale. The code is on the Gift cards page of your store manager: ${origin}/admin/gift-cards` : '',
+    ...(order.kind === 'gift_card' && code
+      ? [
+          '',
+          `GIFT CARD CODE: ${code}`,
+          `For: ${card?.to_name || 'not said'}`,
+          card?.message ? `Message: ${card.message}` : '',
+          `Bought by: ${order.customer_name}, ${order.email}, ${order.phone}`,
+          `The website shows ${order.customer_name} this code after paying. If they did not get it, text or email it to them. It is also on the Gift cards page of your store manager: ${origin}/admin/gift-cards`,
+        ]
+      : [order.kind === 'gift_card' ? `\nThis was a gift card sale. The code is on the Gift cards page of your store manager: ${origin}/admin/gift-cards` : '']),
     order.ship ? `\nSHIP TO:\n${order.customer_name}\n${order.ship_address}` : '',
     '',
     `Phone: ${order.phone}`,
@@ -45,10 +58,11 @@ export function newOrderEmail(s: Settings, order: Order, origin: string): Omit<O
   };
 }
 
-export async function tellOwnerAboutOrder(env: MailEnv, s: Settings, order: Order): Promise<string> {
+export async function tellOwnerAboutOrder(env: MailEnv, s: Settings, order: Order, db: D1Database | undefined = (env as { DB?: D1Database }).DB): Promise<string> {
   const off = orderEmailsOff(env, s);
   if (off) return `no order email: ${off}`;
-  return send(env, s, newOrderEmail(s, order, new URL(env.PUBLIC_URL).origin), `order email for ${order.number}`);
+  const card = order.kind === 'gift_card' && db ? await soldCard(db, order.id) : null;
+  return send(env, s, newOrderEmail(s, order, new URL(env.PUBLIC_URL).origin, card), `order email for ${order.number}`);
 }
 
 export async function sendTestOrderEmail(env: MailEnv, s: Settings): Promise<string> {
@@ -65,6 +79,15 @@ export async function sendMorningEmail(env: MailEnv, s: Settings, t: Today): Pro
   const off = orderEmailsOff(env, s);
   if (off) return `no morning email: ${off}`;
   return send(env, s, mail, 'morning email');
+}
+
+async function soldCard(db: D1Database, orderId: number): Promise<SoldCard | null> {
+  try {
+    return await cardForOrder(db, orderId);
+  } catch (e) {
+    console.error('Could not read the gift card for the order email', e instanceof Error ? e.message : e);
+    return null;
+  }
 }
 
 async function send(env: MailEnv, s: Settings, mail: Omit<OrderMail, 'to' | 'from'>, what: string): Promise<string> {

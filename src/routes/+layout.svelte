@@ -5,10 +5,12 @@
   import '$lib/fonts.css';
   import { fullAddress, headerLockup, motif, telHref, themeCss } from '$lib/settings';
   import { partShown } from '$lib/pageLayout';
+  import { page } from '$app/state';
   import type { LayoutData } from './$types';
 
   let { data, children }: { data: LayoutData; children: Snippet } = $props();
   const s = $derived(data.settings);
+  const bagCount = $derived<number>(page.data.bagCount ?? data.bagCount);
   const lockup = $derived(headerLockup(s));
   const footLogo = $derived(s.store.logo_footer || s.store.logo_tall || s.store.logo);
   const themeTag = $derived(`<style>${themeCss(s)}</style>`);
@@ -68,7 +70,7 @@
       <a class="navtax" href="/shipping">Taxes | Shipping</a>
       {#if s.about.enabled}<a href="/#about">About</a>{:else if partShown(s, 'how')}<a href="/#how">How it works</a>{/if}
       <a href="/#visit">Visit us</a>
-      <a class="bagbtn" href="/bag" aria-label={`Your bag, ${data.bagCount} ${data.bagCount === 1 ? 'item' : 'items'}`}>Bag <span id="count">{data.bagCount}</span></a>
+      <a class="bagbtn" href="/bag" aria-label={`Your bag, ${bagCount} ${bagCount === 1 ? 'item' : 'items'}`}>Bag <span id="count">{bagCount}</span></a>
     </nav>
   </div>
 </header>

@@ -1,4 +1,4 @@
-import { cancelOrderAndLink } from '$lib/server/square';
+import { ALREADY_PAID, cancelOrderAndLink } from '$lib/server/square';
 import { fail } from '@sveltejs/kit';
 import { moveOrder, moveOrderBack, ownerOrder, ownerOrders, setTracking, type OrderStatus } from '$lib/server/orders';
 import { ownerOnly } from '$lib/server/owner/sessions';
@@ -23,19 +23,21 @@ export const load: PageServerLoad = async ({ locals, url, platform }) => {
   const today = show === 'open' ? todayList(orders, new Date()) : null;
   const giftSales = orders.filter((o) => o.kind === 'gift_card');
   const giftCodes: Record<string, string> = {};
+  const giftFor: Record<string, string> = {};
   if (giftSales.length) {
     const { results } = await locals.db
-      .prepare(`SELECT order_id, code FROM gift_cards WHERE status != 'pending' AND order_id IN (${giftSales.map(() => '?').join(',')})`)
+      .prepare(`SELECT order_id, code, to_name FROM gift_cards WHERE status != 'pending' AND order_id IN (${giftSales.map(() => '?').join(',')})`)
       .bind(...giftSales.map((o) => o.id))
-      .all<{ order_id: number; code: string }>();
+      .all<{ order_id: number; code: string; to_name: string }>();
     for (const row of results) {
       const sale = giftSales.find((o) => o.id === row.order_id);
       if (sale) giftCodes[sale.number] = row.code;
+      if (sale && row.to_name) giftFor[sale.number] = row.to_name;
     }
   }
   const waiting: Record<string, string> = {};
   if (today) for (const { step } of TODAY_STEPS) for (const o of today[step]) waiting[o.number] = waitingText(step, o.days);
-  return { show, orders, today: today ? { summary: today.summary, steps: TODAY_STEPS.map(({ step, status, heading }) => ({ status, heading, numbers: today[step].map((o) => o.number) })) } : null, waiting, giftCodes, dingOrders, muse, mailOff: orderEmailsOff(platform!.env, locals.settings) !== null };
+  return { show, orders, today: today ? { summary: today.summary, steps: TODAY_STEPS.map(({ step, status, heading }) => ({ status, heading, numbers: today[step].map((o) => o.number) })) } : null, waiting, giftCodes, giftFor, dingOrders, muse, mailOff: orderEmailsOff(platform!.env, locals.settings) !== null };
 };
 
 export const actions: Actions = {
@@ -48,6 +50,7 @@ export const actions: Actions = {
     try {
       const from = (await ownerOrder(locals.db, number))?.status;
       let order = to === 'cancelled' ? await cancelOrderAndLink(platform!.env, locals.db, number, '') : await moveOrder(locals.db, number, to, '');
+      if (to === 'cancelled' && order.status !== 'cancelled') return { done: `${order.number}: ${ALREADY_PAID}` };
       const tracking = String(form.get('tracking') ?? '').trim();
       if (order.ship && to === 'picked_up' && tracking) order = await setTracking(locals.db, order.number, tracking);
       const undo = from && BACK_TO.includes(from) ? { action: '?/moveBack', fields: { number: order.number, from, to } } : undefined;

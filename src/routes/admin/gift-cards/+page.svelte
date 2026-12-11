@@ -45,8 +45,8 @@
         }}
     >
       <div class="field"><label for="gc-amount">Amount in dollars</label><input id="gc-amount" name="amount" inputmode="decimal" placeholder="50" required autocomplete="off" /></div>
-      <div class="field"><label for="gc-to">Who it’s for <span class="hint">(optional)</span></label><input id="gc-to" name="to_name" maxlength="80" autocomplete="off" /></div>
-      <div class="field"><label for="gc-note">Note to yourself <span class="hint">(optional, only you see it)</span></label><input id="gc-note" name="note" maxlength="300" autocomplete="off" /></div>
+      <div class="field"><label for="gc-to">Who it’s for</label><input id="gc-to" name="to_name" maxlength="80" placeholder="Optional" autocomplete="off" /></div>
+      <div class="field"><label for="gc-note">Note to yourself</label><input id="gc-note" name="note" maxlength="300" placeholder="Optional. Only you see it." autocomplete="off" /></div>
       <button class="btn btn-hot" type="submit">Make gift card</button>
     </form>
   {/key}
@@ -79,7 +79,7 @@
         {@const usedUp = !cancelled && c.balance_cents === 0}
         <li class:off={cancelled}>
           <b class="gcode">{c.code}</b>
-          <span class="gbal">{money(c.balance_cents)} left{cancelled ? ' when cancelled' : ''} <small>of {money(c.amount_cents)}</small></span>
+          <span class="gbal">{money(c.balance_cents)}{cancelled ? '' : ' left'} <small>of {money(c.amount_cents)}</small></span>
           <div class="gwho">
             {#if c.order_id}Bought {day(c.created_at)} by {c.bought_by} ({c.bought_email}){:else}Made here {day(c.created_at)}{/if}{#if c.to_name}{' · '}For {c.to_name}{/if}
             {#if c.note}<br /><i>{c.note}</i>{/if}
@@ -97,7 +97,7 @@
           {#if c.uses.length}
             <ul class="guses">
               {#each c.uses as u}
-                <li>{u.released_at ? 'Put back from' : 'Used on'} order {u.order_number}: {money(u.amount_cents)}{u.order_status === 'pending_payment' && !u.released_at ? ' (held, not paid yet)' : ''}</li>
+                <li>{u.released_at ? 'Put back from' : 'Used on'} order <a href="/admin?show=all#order-{u.order_number}">{u.order_number}</a>: {money(u.amount_cents)}{u.order_status === 'pending_payment' && !u.released_at ? ' (held, not paid yet)' : ''}</li>
               {/each}
             </ul>
           {/if}
@@ -273,7 +273,7 @@
     font: inherit;
     background: #fff;
   }
-  @media (min-width: 960px) {
+  @media (min-width: 1200px) {
     .gmake {
       grid-template-columns: 170px minmax(0, 1fr) minmax(0, 1.3fr) auto;
       align-items: end;
@@ -286,9 +286,11 @@
     }
     .glist .gcode,
     .gbal,
-    .gwho,
-    .gact {
+    .gwho {
       grid-row: 1;
+    }
+    .gact {
+      grid-row: 1 / span 2;
     }
     .gbal {
       grid-column: 2;

@@ -202,8 +202,9 @@ export async function voidCard(db: D1Database, code: string, reason: string): Pr
   const card = await findCard(db, code);
   if (!card) throw new GiftCardProblem(`There is no gift card ${code}.`);
   if (card.status === 'void') return card;
+  if (card.status === 'pending') throw new GiftCardProblem('That gift card hasn’t been paid for yet.');
   await db
-    .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE id = ? AND status != 'void'")
+    .prepare("UPDATE gift_cards SET status = 'void', voided_at = datetime('now'), void_reason = ? WHERE id = ? AND status = 'active'")
     .bind(reason.trim().slice(0, 300) || 'Voided by the store.', card.id)
     .run();
   return (await findCard(db, card.code))!;

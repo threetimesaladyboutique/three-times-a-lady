@@ -1,6 +1,7 @@
 <script lang="ts">
   import Summary from '$lib/components/Summary.svelte';
   import { fullAddress, leadTime } from '$lib/settings';
+  import { prettyPhone } from '$lib/phone';
   import { money } from '$lib/money';
   import { photoForColor, photoSrc } from '$lib/photos';
   import { ratePercent } from '$lib/taxRate';
@@ -23,6 +24,17 @@
     `${data.shipping ? money(data.shipping) : 'Free shipping'}${s.fulfillment.free_shipping_over > 0 && data.shipping ? ` · Free on orders of ${money(Math.round(s.fulfillment.free_shipping_over * 100))} or more` : ''}`,
   );
   let top: HTMLElement | undefined = $state();
+  let sending = false;
+  const sendOnce = (ev: SubmitEvent) => {
+    if (sending) ev.preventDefault();
+    sending = true;
+    ev.submitter?.setAttribute('aria-disabled', 'true');
+  };
+  const sendAgain = () => {
+    sending = false;
+    for (const b of document.querySelectorAll('button[aria-disabled]')) b.removeAttribute('aria-disabled');
+  };
+
 
   $effect(() => {
     if (!form || !top) return;
@@ -37,6 +49,8 @@
   });
 </script>
 
+<svelte:window onpageshow={sendAgain} />
+
 <svelte:head>
   <title>Check out | {s.store.name}</title>
   <meta name="robots" content="noindex, nofollow" />
@@ -49,7 +63,7 @@
     {#if form?.payProblem}<div class="notice sorry" role="alert">{form.payProblem}</div>
     {:else if wrong.size}<div class="notice sorry" role="alert">Please check the highlighted {wrong.size === 1 ? 'field' : 'fields'} below.</div>{/if}
     {#if review && v}
-      <form class="panel review" method="post">
+      <form class="panel review" method="post" onsubmit={sendOnce}>
         <h3>Please check your order</h3>
         {#if review.changed}<div class="notice" role="alert">The total changed since you last looked. Please check it again.</div>{/if}
         <ul class="oitems">
@@ -79,17 +93,19 @@
         </p>
         <div class="reviewwho">
           <p><b>{review.ship ? 'Ship to' : 'Pick up at the store'}</b><br />{v.customer_name}<br />{#if review.ship}<span style="white-space:pre-line">{review.ship_address}</span>{:else}{fullAddress(s)}{/if}</p>
-          <p><b>We’ll reach you at</b><br />{v.email}<br />{v.phone}</p>
+          <p><b>We’ll reach you at</b><br />{v.email}<br />{prettyPhone(v.phone)}</p>
         </div>
         {#each Object.entries(v) as [name, value] (name)}<input type="hidden" {name} {value} />{/each}
         <input type="hidden" name="reviewed_due" value={review.due_cents} />
+        <input type="hidden" name="checkout_token" value={data.token} />
         <button class="btn btn-hot" type="submit" name="confirm" value="1" style="font-size:18px;min-height:56px;width:100%">{review.due_cents === 0 ? 'Place order' : 'Continue to payment'}</button>
         <button class="btn btn-line" type="submit" name="edit" value="1" style="width:100%;margin-top:10px">Go back and change something</button>
         {#if review.due_cents === 0}<p class="smallnote" style="text-align:center">Nothing is taken from the gift card until you tap Place order.</p>{/if}
       </form>
     {:else}
     <div class="bagpage">
-      <form class="panel co" method="post" novalidate>
+      <form class="panel co" method="post" novalidate onsubmit={sendOnce}>
+        <input type="hidden" name="checkout_token" value={data.token} />
         {#if data.pickup && canShip}
           <fieldset>
             <legend>How do you want to get it?</legend>
@@ -108,14 +124,14 @@
             <legend>Ship to</legend>
             {#if e.ship_address}<span class="err" id="ship_problem" role="alert">{e.ship_address}</span>{/if}
             <div class="field">
-              <label for="ship_line1">Street address</label><input id="ship_line1" name="ship_line1" autocomplete="shipping address-line1" value={v?.ship_line1 ?? ''} required aria-invalid={bad('ship_line1')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
+              <label for="ship_line1">Street address</label><input id="ship_line1" name="ship_line1" autocomplete="shipping address-line1" defaultValue={v?.ship_line1 ?? ''} required aria-invalid={bad('ship_line1')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
             </div>
             <div class="field">
-              <label for="ship_line2">Apartment, suite (optional)</label><input id="ship_line2" name="ship_line2" autocomplete="shipping address-line2" value={v?.ship_line2 ?? ''} />
+              <label for="ship_line2">Apartment, suite (optional)</label><input id="ship_line2" name="ship_line2" autocomplete="shipping address-line2" defaultValue={v?.ship_line2 ?? ''} />
             </div>
             <div class="csz">
               <div class="field">
-                <label for="ship_city">City</label><input id="ship_city" name="ship_city" autocomplete="shipping address-level2" value={v?.ship_city ?? ''} required aria-invalid={bad('ship_city')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
+                <label for="ship_city">City</label><input id="ship_city" name="ship_city" autocomplete="shipping address-level2" defaultValue={v?.ship_city ?? ''} required aria-invalid={bad('ship_city')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
               </div>
               <div class="field">
                 <label for="ship_state">State</label><select id="ship_state" name="ship_state" autocomplete="shipping address-level1" required aria-invalid={bad('ship_state')} aria-describedby={e.ship_address ? 'ship_problem' : undefined}>
@@ -123,7 +139,7 @@
                 </select>
               </div>
               <div class="field">
-                <label for="ship_zip">ZIP code</label><input id="ship_zip" name="ship_zip" autocomplete="shipping postal-code" inputmode="numeric" maxlength="10" value={v?.ship_zip ?? ''} required aria-invalid={bad('ship_zip')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
+                <label for="ship_zip">ZIP code</label><input id="ship_zip" name="ship_zip" autocomplete="shipping postal-code" inputmode="numeric" maxlength="10" defaultValue={v?.ship_zip ?? ''} required aria-invalid={bad('ship_zip')} aria-describedby={e.ship_address ? 'ship_problem' : undefined} />
               </div>
             </div>
             {#if s.fulfillment.shipping_note}<p class="hint">{s.fulfillment.shipping_note}</p>{/if}
@@ -134,10 +150,11 @@
             id="customer_name"
             name="customer_name"
             autocomplete="name"
-            value={v?.customer_name ?? ''}
+            defaultValue={v?.customer_name ?? ''}
             required
             aria-invalid={e.customer_name ? 'true' : 'false'}
-          />{#if e.customer_name}<span class="err">{e.customer_name}</span>{/if}
+            aria-describedby={e.customer_name ? 'customer_name_problem' : undefined}
+          />{#if e.customer_name}<span class="err" id="customer_name_problem">{e.customer_name}</span>{/if}
         </div>
         <div class="field">
           <label for="email">Email</label><input
@@ -146,10 +163,11 @@
             type="email"
             autocomplete="email"
             inputmode="email"
-            value={v?.email ?? ''}
+            defaultValue={v?.email ?? ''}
             required
             aria-invalid={e.email ? 'true' : 'false'}
-          /><span class="hint">Your receipt and order emails go here.</span>{#if e.email}<span class="err">{e.email}</span>{/if}
+            aria-describedby={e.email ? 'email_problem' : undefined}
+          /><span class="hint">Your receipt and order emails go here.</span>{#if e.email}<span class="err" id="email_problem">{e.email}</span>{/if}
         </div>
         <div class="field">
           <label for="phone">Phone</label><input
@@ -158,13 +176,14 @@
             type="tel"
             autocomplete="tel"
             inputmode="tel"
-            value={v?.phone ?? ''}
+            defaultValue={v?.phone ?? ''}
             required
             aria-invalid={e.phone ? 'true' : 'false'}
-          />{#if e.phone}<span class="err">{e.phone}</span>{/if}
+            aria-describedby={e.phone ? 'phone_problem' : undefined}
+          />{#if e.phone}<span class="err" id="phone_problem">{e.phone}</span>{/if}
         </div>
         <div class="field">
-          <label for="customer_note">Note for the shop (optional)</label><textarea id="customer_note" name="customer_note" rows="2">{v?.customer_note ?? ''}</textarea>
+          <label for="customer_note">Note for the shop (optional)</label><textarea id="customer_note" name="customer_note" rows="2" defaultValue={v?.customer_note ?? ''}></textarea>
         </div>
         {#if s.store.gift_cards_on}
           <div class="field">
@@ -175,7 +194,7 @@
               autocapitalize="characters"
               spellcheck="false"
               placeholder="GIFT-XXXX-XXXX-XXXX"
-              value={v?.gift_code ?? ''}
+              defaultValue={v?.gift_code ?? ''}
               aria-invalid={e.gift_code ? 'true' : 'false'}
               aria-describedby={e.gift_code ? 'gift_problem' : undefined}
             /><span class="hint">The gift card balance comes off your total. Any balance left stays on the card. You’ll see the numbers before anything is taken.</span>{#if e.gift_code}<span class="err" id="gift_problem" role="alert">{e.gift_code}</span>{/if}

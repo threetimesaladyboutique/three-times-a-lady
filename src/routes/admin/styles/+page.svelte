@@ -13,7 +13,7 @@
 <div class="headrow">
   <h1>Styles</h1>
 </div>
-<p class="help">Styles are the groups shoppers tap to narrow down your purses, like Totes or Clutches. A style shows on your site once a purse that’s on the site uses it.</p>
+<p class="help narrow">Styles are the groups shoppers tap to narrow down your purses, like Totes or Clutches. A style shows on your site once a purse that’s on the site uses it.</p>
 
 <section class="apanel narrow">
   <h2>Add a style</h2>

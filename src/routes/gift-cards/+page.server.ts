@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { cancelUnpaid, createGiftCardOrder, setPaymentLink, validateCustomer } from '$lib/server/orders';
 import { orderUrl, paymentDriver, paymentUrl } from '$lib/server/payments';
-import { createPaymentLink } from '$lib/server/square';
+import { createPaymentLink, deletePaymentLink } from '$lib/server/square';
 import { isTestPayment } from '$lib/server/testPayment';
 import { publicOrigin } from '$lib/server/mcp/env';
 import { findCard, giftAmountCents, pendingCardFor, GIFT_MAX_CENTS, GIFT_MIN_CENTS, GIFT_PRESETS } from '$lib/server/giftCards';
@@ -75,13 +75,18 @@ export const actions: Actions = {
       message,
     });
     if (driver === 'square') {
+      let madeLink: string | null = null;
       try {
         const link = await createPaymentLink(env, order, `${publicOrigin(env)}${orderUrl(order)}`);
+        madeLink = link.linkId;
         if (link.totalCents !== null && link.totalCents !== order.total_cents)
           throw new Error(`Square total ${link.totalCents} does not match gift card order ${order.number} total ${order.total_cents}`);
-        order = await setPaymentLink(locals.db, order, link.orderId, link.url, 0, link.linkId);
+        const saved = await setPaymentLink(locals.db, order, link.orderId, link.url, 0, link.linkId);
+        if (!saved.saved) throw new Error(`Order ${order.number} was closed before its payment link was saved`);
+        order = saved;
       } catch (e) {
         console.error('Square payment link failed', order.number, e instanceof Error ? e.message : e);
+        if (madeLink) await deletePaymentLink(env, madeLink).catch((gone) => console.error('Could not close the Square payment link', order.number, gone instanceof Error ? gone.message : gone));
         await cancelUnpaid(locals.db, order, 'Card checkout could not start.');
         return fail(502, {
           typed,

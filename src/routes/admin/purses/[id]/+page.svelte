@@ -30,6 +30,9 @@
       ? { done: `Added. ${p.status === 'live' ? 'It’s on the site.' : 'It shows on the site once you choose to show it.'}`, change_id: data.addedChange, more: { href: '/admin/purses/new', label: 'Add another' } }
       : null,
   );
+  const shownColors = $derived(new Set(p.photos.map((ph) => ph.color.toLowerCase()).filter(Boolean)));
+  const noPhotoColors = $derived(shownColors.size > 0 ? p.colors.filter((c) => !shownColors.has(c.toLowerCase())) : []);
+  const listed = (names: string[]) => (names.length < 3 ? names.join(' or ') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
   let sends = $state(0);
   let sending = $state(false);
 </script>
@@ -83,6 +86,7 @@
       </li>
     {/each}
   </ul>
+  {#if noPhotoColors.length}<p class="help nocolor" role="note">No photo shows {listed(noPhotoColors)} yet.</p>{/if}
 {/if}
 <form
   method="post"

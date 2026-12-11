@@ -150,7 +150,7 @@ describe('Square payments', () => {
     });
     const order = await setPaymentLink(db, await squareOrder(), 'SQ-CXL-1', 'https://square.link/u/c', 0, 'LINK-CXL-1');
     const cancelled = await cancelOrderAndLink(sq, db, order.number, 'Changed her mind');
-    expect(calls).toEqual(['DELETE /v2/online-checkout/payment-links/LINK-CXL-1']);
+    expect(calls).toEqual(['GET /v2/orders/SQ-CXL-1', 'DELETE /v2/online-checkout/payment-links/LINK-CXL-1']);
     expect(cancelled).toMatchObject({ status: 'cancelled', cancel_reason: 'Changed her mind' });
 
     fetch.mockRejectedValue(new TypeError('network down'));

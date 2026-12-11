@@ -211,6 +211,7 @@ footer a{color:var(--gold2)}
 .card a.cardlink{text-decoration:none;color:inherit;display:flex;flex-direction:column;flex:1}
 .price s{color:var(--mute);font-weight:400;font-size:15px;margin-right:6px}
 .price .sale{color:var(--hot)}
+.btn[aria-disabled='true']{opacity:.6;cursor:progress}
 .add[disabled],.btn[disabled]{background:#cdbfc6;box-shadow:none;cursor:not-allowed;color:#fff}
 .filters a{background:#fff;border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-weight:500;color:var(--ink);text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
 .filters a[aria-current=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
