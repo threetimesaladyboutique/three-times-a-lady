@@ -162,19 +162,23 @@
 <section class="apanel" aria-labelledby="pickup">
 <h2 id="pickup">Shipping, taxes and returns</h2>
 <form method="post" action="?/pickup" class="stack" use:enhance={keep}>
+  <h3 class="sub">Your purses</h3>
   <label class="check"><input type="checkbox" name="made_to_order" checked={pickup.made_to_order} /> Purses are ordered for each customer</label>
   <div class="field"><label for="lead-time">How long they take</label><input id="lead-time" name="lead_time" value={pickup.lead_time} maxlength="60" aria-describedby="lead-hint" /><span class="hint" id="lead-hint">Like: 2–3 weeks</span></div>
-  <div class="field"><label for="pickup-text">Pickup instructions <span class="hint">(shown at checkout)</span></label><textarea id="pickup-text" name="pickup_instructions" rows="3" maxlength="1000">{pickup.pickup_instructions}</textarea></div>
-  <label class="check"><input type="checkbox" name="collect_sales_tax" checked={pickup.collect_sales_tax} /> Add Arkansas sales tax at checkout, from the ship-to address</label>
-  <div class="field"><label for="taxes">Sales tax note <span class="hint">(shown on your Taxes | Shipping page)</span></label><textarea id="taxes" name="taxes" rows="3" maxlength="2000">{pickup.taxes}</textarea></div>
-  <div class="field"><label for="returns">Return policy</label><textarea id="returns" name="returns" rows="3" maxlength="2000">{pickup.returns}</textarea></div>
   <label class="check"><input type="checkbox" name="show_sold" checked={pickup.show_sold} /> Keep sold purses on the site, marked Sold</label>
-  <label class="check"><input type="checkbox" name="pickup_on" checked={pickup.pickup_on} /> Offer store pickup at checkout</label>
-  <h3 id="shipping">Shipping</h3>
+  <h3 class="sub">Pickup</h3>
+  <label class="check pickup-switch"><input type="checkbox" name="pickup_on" checked={pickup.pickup_on} /> Offer store pickup at checkout</label>
+  <div class="field"><label for="pickup-text">Pickup instructions <span class="hint">(shown at checkout when pickup is offered)</span></label><textarea id="pickup-text" name="pickup_instructions" rows="3" maxlength="1000">{pickup.pickup_instructions}</textarea></div>
+  <h3 class="sub" id="shipping">Shipping</h3>
   <label class="check"><input type="checkbox" name="shipping_on" checked={pickup.shipping_on} /> Offer shipping at checkout</label>
   <div class="field"><label for="ship-price">Shipping price ($)</label><input id="ship-price" name="shipping_price" inputmode="decimal" value={pickup.shipping_price} placeholder="9.95" aria-describedby="ship-price-hint" /><span class="hint" id="ship-price-hint">One flat price per order. Needed before shipping can be turned on.</span></div>
-  <div class="field"><label for="ship-free">Free shipping on orders of ($ or more)</label><input id="ship-free" name="free_shipping_over" inputmode="decimal" value={pickup.free_shipping_over} placeholder="Leave empty for none" /></div>
+  <div class="field"><label for="ship-free">Free shipping when the order is at least ($)</label><input id="ship-free" name="free_shipping_over" inputmode="decimal" value={pickup.free_shipping_over} placeholder="Leave empty for none" /></div>
   <div class="field"><label for="ship-note">Shipping note <span class="hint">(shown at checkout)</span></label><textarea id="ship-note" name="shipping_note" rows="2" maxlength="1000">{pickup.shipping_note}</textarea></div>
+  <h3 class="sub">Sales tax</h3>
+  <label class="check"><input type="checkbox" name="collect_sales_tax" checked={pickup.collect_sales_tax} /> Charge Arkansas sales tax (figured from where it ships)</label>
+  <div class="field"><label for="taxes">Sales tax note <span class="hint">(shown on your Taxes | Shipping page)</span></label><textarea id="taxes" name="taxes" rows="3" maxlength="2000">{pickup.taxes}</textarea></div>
+  <h3 class="sub">Returns</h3>
+  <div class="field"><label for="returns">Return policy</label><textarea id="returns" name="returns" rows="3" maxlength="2000">{pickup.returns}</textarea></div>
   <button class="btn btn-hot" type="submit">Save shipping, taxes and returns</button>
 </form>
 
@@ -185,7 +189,7 @@
 <p class="help">Sell your own digital gift cards on the website. Shoppers pay by card and get a code to use at checkout. See every card and its balance under <a href="/admin/gift-cards">Gift cards</a>.</p>
 <form method="post" action="?/gift" class="stack" use:enhance={keep}>
   <label class="check"><input type="checkbox" name="gift_cards_on" checked={gift.gift_cards_on} /> Sell gift cards on the website (adds “Digital gift cards” to the Shop the Store menu)</label>
-  <div class="field"><label for="gift-text">Words on your gift card page <span class="hint">(leave empty for ours)</span></label><textarea id="gift-text" name="gift_card_text" rows="3" maxlength="2000">{gift.gift_card_text}</textarea></div>
+  <div class="field"><label for="gift-text">Words on your gift card page <span class="hint">(leave empty to use the standard words)</span></label><textarea id="gift-text" name="gift_card_text" rows="3" maxlength="2000">{gift.gift_card_text}</textarea></div>
   <button class="btn btn-hot" type="submit">Save gift cards</button>
 </form>
 </section>
@@ -230,14 +234,21 @@
 
 <section class="apanel" aria-labelledby="emails">
 <h2 id="emails">Order emails</h2>
-<p class="help">Each paid order is emailed to these addresses, and so is a short to-do list each morning. The from address must be on your own domain, with Email Routing turned on for it in Cloudflare.</p>
+<p class="help">Each paid order is emailed to these addresses, and so is a short to-do list each morning.</p>
 <form method="post" action="?/emails" class="stack" use:enhance={keep}>
   <div class="field"><label for="notify">Send new orders to</label><span class="hint">Up to 5 addresses, separated by commas</span><input id="notify" name="notify" type="text" inputmode="email" autocomplete="email" value={emails.notify} /></div>
-  <div class="field"><label for="from">Send from</label><span class="hint">Like orders@yourshop.com. Leave empty to keep order emails off.</span><input id="from" name="from" type="email" value={emails.from} /></div>
+  <div class="field">
+    <label for="from">Send from</label>
+    <span class="hint">{data.emails.from ? 'This was set up for you. Leave it as is.' : 'Not set up yet. Order emails stay off until it is.'}</span>
+    <input id="from" name="from" type="email" value={emails.from} aria-describedby="from-tech" />
+    <small class="tech" id="from-tech">For your website helper: an address on the store’s own domain, like orders@yourshop.com, with Email Routing turned on for it in Cloudflare.</small>
+  </div>
   <button class="btn btn-hot" type="submit">Save email addresses</button>
 </form>
-<p class="help">Sends a sample order email, marked TEST, to those addresses, so you can check they arrive.</p>
-<form method="post" action="?/testEmail" use:enhance={keep}><button class="sbtn" type="submit">Send a test order email</button></form>
+<form class="testmail" method="post" action="?/testEmail" use:enhance={keep}>
+  <button class="sbtn" type="submit">Send a test order email</button>
+  <span class="hint">Sends a sample order, marked TEST, to those addresses so you can check they arrive.</span>
+</form>
 </section>
 
 {#if !data.newStore}

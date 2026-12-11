@@ -1,3 +1,4 @@
+import { isTestPayment } from '$lib/server/testPayment';
 import { fail } from '@sveltejs/kit';
 import { ownerOnly } from '$lib/server/owner/sessions';
 import { cardUses, GiftCardProblem, issueCard, listCards, voidCard } from '$lib/server/giftCards';
@@ -15,14 +16,14 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 };
 
 export const actions: Actions = {
-  make: async ({ locals, request }) => {
+  make: async ({ locals, request, platform }) => {
     ownerOnly(locals);
     const f = await request.formData();
     const raw = String(f.get('amount') ?? '').replace(/[$,\s]/g, '');
     const cents = /^\d+(\.\d{1,2})?$/.test(raw) ? Math.round(Number(raw) * 100) : NaN;
     try {
       if (!Number.isFinite(cents)) throw new GiftCardProblem('Type the amount in dollars, like 50 or 25.50.');
-      const card = await issueCard(locals.db, cents, String(f.get('to_name') ?? ''), String(f.get('note') ?? ''));
+      const card = await issueCard(locals.db, cents, String(f.get('to_name') ?? ''), String(f.get('note') ?? ''), isTestPayment(platform!.env));
       return {
         done: `Made gift card ${card.code} for ${money(card.amount_cents)}.`,
         made: card.code,
@@ -36,8 +37,8 @@ export const actions: Actions = {
     ownerOnly(locals);
     const f = await request.formData();
     try {
-      const card = await voidCard(locals.db, String(f.get('code') ?? ''), String(f.get('reason') ?? ''));
-      return { done: `Voided ${card.code}. It can’t be used anymore.` };
+      const card = await voidCard(locals.db, String(f.get('code') ?? ''), String(f.get('reason') ?? '').trim() || 'Cancelled by you.');
+      return { done: `Cancelled gift card ${card.code}. It can’t be used anymore.` };
     } catch (e) {
       if (e instanceof GiftCardProblem) return fail(404, { problem: e.message });
       throw e;

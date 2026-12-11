@@ -145,13 +145,14 @@ export function pendingCardFor(
   });
 }
 
-export async function issueCard(db: D1Database, amountCents: number, toName: string, note: string): Promise<GiftCard> {
+export async function issueCard(db: D1Database, amountCents: number, toName: string, note: string, isTest = false): Promise<GiftCard> {
   if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > GIFT_MAX_CENTS) throw new GiftCardProblem(`A gift card can be from $1 to $${GIFT_MAX_CENTS / 100}.`);
   return insertCard(db, {
     amount_cents: amountCents,
     status: 'active',
     to_name: toName.trim().slice(0, 80),
     note: note.trim().slice(0, 300),
+    is_test: isTest,
   });
 }
 

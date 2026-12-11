@@ -8,5 +8,6 @@ export function photoSrc(key: string, size: PhotoSize, resizing: boolean): strin
 
 export function photoForColor<T extends { color: string }>(photos: T[], color: string): T | undefined {
   const want = color.trim().toLowerCase();
-  return (want ? photos.find((p) => p.color.toLowerCase() === want) : undefined) ?? photos[0];
+  if (!want) return photos[0];
+  return photos.find((p) => p.color.toLowerCase() === want) ?? photos.find((p) => p.color.trim() === '') ?? photos[0];
 }

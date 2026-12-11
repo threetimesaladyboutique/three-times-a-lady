@@ -37,7 +37,7 @@ export async function shelf(db: D1Database, s: Settings, limit = 200): Promise<P
 
 export async function justIn(db: D1Database, limit = 2): Promise<Product[]> {
   const { results } = await db
-    .prepare(`${SELECT} WHERE p.status = 'live' AND p.sold_out = 0 ORDER BY p.published_at DESC, p.id DESC LIMIT ?`)
+    .prepare(`${SELECT} WHERE p.status = 'live' AND p.sold_out = 0 AND EXISTS (SELECT 1 FROM photos ph WHERE ph.product_id = p.id) ORDER BY p.published_at DESC, p.id DESC LIMIT ?`)
     .bind(limit)
     .all<ProductRow>();
   return withPhotos(db, results);

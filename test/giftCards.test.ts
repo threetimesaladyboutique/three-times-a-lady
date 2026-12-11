@@ -3,7 +3,7 @@ import { actions as checkoutActions } from '../src/routes/checkout/+page.server'
 import { actions as giftActions } from '../src/routes/gift-cards/+page.server';
 import { actions as giftAdminActions, load as giftAdminLoad } from '../src/routes/admin/gift-cards/+page.server';
 import { parseBag } from '$lib/server/bag';
-import { cardForOrder, cleanCode, findCard, giftAmountCents, holdCard, issueCard, voidCard } from '$lib/server/giftCards';
+import { cardForOrder, cleanCode, findCard, giftAmountCents, holdCard, issueCard as issueRealCard, voidCard } from '$lib/server/giftCards';
 import { findOrderById, markPaid, moveOrder, ownerOrder, stepBefore } from '$lib/server/orders';
 import { createPaymentLink } from '$lib/server/square';
 import { DEFAULT_SETTINGS, type Settings } from '$lib/settings';
@@ -22,9 +22,16 @@ const shopper: [string, string][] = [
 
 type Act = (e: unknown) => Promise<unknown>;
 
+async function issueCard(db: D1Database, cents: number, toName: string, note: string) {
+  const card = await issueRealCard(db, cents, toName, note);
+  await db.prepare('UPDATE gift_cards SET is_test = 1 WHERE id = ?').bind(card.id).run();
+  return { ...card, is_test: 1 };
+}
+
 async function act(action: unknown, fields: [string, string][], opts: { bag?: string; env?: object; s?: Settings; owner?: boolean } = {}) {
   const body = new FormData();
   for (const [k, v] of fields) body.append(k, v);
+  if (fields.some(([k]) => k === 'gift_code')) body.append('confirm', '1');
   const cookies = { set: vi.fn(), delete: vi.fn(), get: vi.fn() };
   const event = {
     request: new Request('https://shop.example/x', { method: 'POST', body }),
@@ -265,7 +272,7 @@ describe('test-mode gift cards', () => {
   });
 
   it('cards the owner makes work in a live store', async () => {
-    expect((await issueCard(db, 500, '', '')).is_test).toBe(0);
+    expect((await issueRealCard(db, 500, '', '')).is_test).toBe(0);
   });
 });
 
@@ -328,6 +335,37 @@ describe('refunding a gift card sale', () => {
     await markPaid(db, (await findOrderById(db, order.id))!, 'PAY-REF');
     await applySquareEvent(db, { type: 'refund.updated', data: { object: { refund: { id: 'R1', status: 'COMPLETED', order_id: 'SQ-REF', payment_id: 'PAY-REF', amount_money: { amount: 2500 } } } } });
     expect(await cardForOrder(db, order.id)).toMatchObject({ status: 'void' });
+  });
+});
+
+describe('refunding part of a gift card sale, or an order a gift card helped pay', () => {
+  it('lowers the balance for a partial refund, once, and voids the card only when all of it is refunded', async () => {
+    const { applySquareEvent } = await import('$lib/server/square');
+    const { redirect } = await act(giftActions.buy, [['amount', '25'], ...shopper]);
+    const order = await orderFrom(redirect!);
+    await db.prepare("UPDATE orders SET payment_driver = 'square', provider_order_id = 'SQ-PART' WHERE id = ?").bind(order.id).run();
+    await markPaid(db, (await findOrderById(db, order.id))!, 'PAY-PART');
+    const refund = (id: string, amount: number) => ({ type: 'refund.updated', data: { object: { refund: { id, status: 'COMPLETED', order_id: 'SQ-PART', payment_id: 'PAY-PART', amount_money: { amount } } } } });
+    expect(await applySquareEvent(db, refund('RP1', 1000))).toContain('balance was lowered');
+    await applySquareEvent(db, refund('RP1', 1000));
+    expect(await cardForOrder(db, order.id)).toMatchObject({ status: 'active', balance_cents: 1500 });
+    await db.prepare('UPDATE gift_cards SET balance_cents = 300 WHERE order_id = ?').bind(order.id).run();
+    await applySquareEvent(db, refund('RP2', 500));
+    expect(await cardForOrder(db, order.id)).toMatchObject({ status: 'active', balance_cents: 0 });
+    expect(await applySquareEvent(db, refund('RP3', 1000))).toContain('gift card was voided');
+    expect(await cardForOrder(db, order.id)).toMatchObject({ status: 'void' });
+  });
+
+  it('says the gift card part was not put back when Square refunds a purse order', async () => {
+    const { applySquareEvent } = await import('$lib/server/square');
+    const card = await issueCard(db, 2000, '', '');
+    const purse = await makePurse({ price_cents: 4800 });
+    const order = await orderFrom((await act(checkoutActions.default, [...shopper, ['gift_code', card.code]], { bag: `${purse}:1` })).redirect!);
+    await db.prepare("UPDATE orders SET payment_driver = 'square', provider_order_id = 'SQ-GOODS' WHERE id = ?").bind(order.id).run();
+    await markPaid(db, (await findOrderById(db, order.id))!, 'PAY-GOODS');
+    const did = await applySquareEvent(db, { type: 'refund.updated', data: { object: { refund: { id: 'RG1', status: 'COMPLETED', order_id: 'SQ-GOODS', payment_id: 'PAY-GOODS', amount_money: { amount: 2800 } } } } });
+    expect(did).toContain('NOTE: $20.00 of this order was paid with a gift card');
+    expect((await findCard(db, card.code))!.balance_cents).toBe(0);
   });
 });
 

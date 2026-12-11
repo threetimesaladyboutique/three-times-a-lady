@@ -1,16 +1,32 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { BAG_COOKIE, bagLines, serializeBag, subtotal } from '$lib/server/bag';
-import { cancelUnpaid, createOrder, findOrderById, markPaid, NO_TAX, setPaymentLink, validateCustomer, validateShipping, type SalesTax } from '$lib/server/orders';
-import { arkansasRate, assetTables, TaxAddressProblem, taxCents } from '$lib/server/tax/arkansas';
+import { cancelUnpaid, createOrder, findOrderById, markPaid, NO_TAX, setPaymentLink, validateCustomer, validateShipping, type CustomerErrors, type SalesTax, type ShipFields } from '$lib/server/orders';
+import { arkansasRate, assetTables, storeRate, TaxAddressProblem, taxCents } from '$lib/server/tax/arkansas';
 import { storeToday } from '$lib/dates';
 import { pickupOffered, shippingCents } from '$lib/settings';
-import { orderUrl, paymentDriver, paymentUrl, testPaymentsOn } from '$lib/server/payments';
-import { cardProblem, findCard, holdCard, releaseStaleHolds, testCardProblem, type GiftCard } from '$lib/server/giftCards';
+import { orderUrl, paymentDriver, paymentUrl } from '$lib/server/payments';
+import { cardProblem, findCard, holdCard, maskCode, type GiftCard } from '$lib/server/giftCards';
+import { freeHolds } from '$lib/server/giftHolds';
+import { cardModeProblem, isTestPayment } from '$lib/server/testPayment';
 import { tellOwnerAboutOrder } from '$lib/server/orderEmail';
-import { createPaymentLink, deletePaymentLink, squareLive, squarePaidReference } from '$lib/server/square';
-import type { Settings } from '$lib/settings';
+import { createPaymentLink } from '$lib/server/square';
 import { publicOrigin } from '$lib/server/mcp/env';
 import type { Actions, PageServerLoad } from './$types';
+
+type Review = {
+  subtotal_cents: number;
+  ship: boolean;
+  shipping_cents: number;
+  tax_cents: number;
+  tax_rate: number;
+  out_of_state: boolean;
+  gift_code: string;
+  gift_cents: number;
+  due_cents: number;
+  changed: boolean;
+  card_left_cents: number;
+  ship_address: string;
+};
 
 export const load: PageServerLoad = async ({ locals }) => {
   const { lines, notes } = await bagLines(locals.db, locals.bag, locals.settings);
@@ -32,53 +48,75 @@ export const actions: Actions = {
     if (ship && shipping.problem) errors.ship_address = shipping.problem;
     const giftCode = String(form.gift_code ?? '').trim().slice(0, 40);
     const typed = { ...customer, ...shipping.fields, fulfillment: ship ? 'ship' : 'pickup', gift_code: giftCode };
-    if (Object.keys(errors).length > 0) return fail(422, { customer: typed, errors });
+    const noReview: Review | null = null;
+    const back = (status: number, found: CustomerErrors, shipInvalid: string[] = [], payProblem = '') => fail(status, { customer: typed, errors: found, shipInvalid, payProblem, review: noReview });
+    if (form.edit === '1') return { customer: typed, errors: {} as CustomerErrors, shipInvalid: [] as string[], payProblem: '', review: noReview };
+    if (Object.keys(errors).length > 0) return back(422, errors, ship && shipping.problem ? shipFieldsToFix(shipping.fields) : []);
     const env = platform!.env;
     const s = locals.settings;
+    const shipCents = ship ? (shipCost ?? 0) : 0;
     let tax: SalesTax = NO_TAX;
+    let outOfState = false;
     if (s.fulfillment.collect_sales_tax) {
-      const where = ship
-        ? { line1: shipping.fields.ship_line1, city: shipping.fields.ship_city, state: shipping.fields.ship_state, zip: shipping.fields.ship_zip }
-        : { line1: `${s.store.address_line1}`, city: s.store.city, state: s.store.state, zip: s.store.zip };
+      const tables = assetTables(env.ASSETS, url.origin);
       try {
-        const found = await arkansasRate(assetTables(env.ASSETS, url.origin), where, storeToday());
-        tax = { tax_cents: taxCents(subtotal(lines) + (ship ? (shipCost ?? 0) : 0), found.rate), tax_rate: found.rate, tax_how: found.how };
+        const found = ship
+          ? await arkansasRate(tables, { line1: shipping.fields.ship_line1, city: shipping.fields.ship_city, state: shipping.fields.ship_state, zip: shipping.fields.ship_zip }, storeToday())
+          : await storeRate(tables, { line1: `${s.store.address_line1}`, city: s.store.city, state: s.store.state, zip: s.store.zip }, storeToday());
+        tax = { tax_cents: taxCents(subtotal(lines) + shipCents, found.rate), tax_rate: found.rate, tax_how: found.how };
+        outOfState = ship && found.how === 'out_of_state';
       } catch (e) {
-        if (e instanceof TaxAddressProblem && ship) return fail(422, { customer: typed, errors: { ...errors, ship_address: e.message } });
+        if (e instanceof TaxAddressProblem && ship) return back(422, { ...errors, ship_address: e.message }, ['ship_state', 'ship_zip']);
         console.error('Sales tax lookup failed', e instanceof Error ? e.message : e);
-        return fail(503, { customer: typed, errors: {} as typeof errors, payProblem: 'We couldn’t work out the sales tax just now. Your bag is safe. Please try again in a minute, or call the store.' });
+        return back(503, {}, [], 'We couldn’t work out the sales tax just now. Your bag is safe. Please try again in a minute, or call the store.');
       }
     }
+    const beforeGift = subtotal(lines) + shipCents + tax.tax_cents;
+    const testOrder = isTestPayment(env);
     let card: GiftCard | null = null;
     let giftCents = 0;
     if (giftCode) {
       card = s.store.gift_cards_on ? await findCard(locals.db, giftCode) : null;
       if (card) {
-        await freeStaleHolds(locals.db, env, s, card.id);
+        await freeHolds(locals.db, env, s, card.id, customer.email);
         card = await findCard(locals.db, card.code);
       }
-      const problem = cardProblem(card) ?? testCardProblem(card!, testPaymentsOn(env) || !squareLive(env));
-      if (problem) return fail(422, { customer: typed, errors: { ...errors, gift_code: problem } });
-      giftCents = Math.min(card!.balance_cents, subtotal(lines) + (ship ? (shipCost ?? 0) : 0) + tax.tax_cents);
+      const problem = cardProblem(card) ?? cardModeProblem(card!, testOrder);
+      if (problem) return back(422, { ...errors, gift_code: problem });
+      giftCents = Math.min(card!.balance_cents, beforeGift);
     }
-    const allOnCard = card !== null && giftCents === subtotal(lines) + (ship ? (shipCost ?? 0) : 0) + tax.tax_cents;
+    const allOnCard = card !== null && giftCents === beforeGift;
+    const dueCents = beforeGift - giftCents;
+    const totalChanged = form.confirm === '1' && form.reviewed_due !== undefined && Number(form.reviewed_due) !== dueCents;
+    if (card && (form.confirm !== '1' || totalChanged)) {
+      const review: Review = {
+        subtotal_cents: subtotal(lines),
+        ship,
+        shipping_cents: shipCents,
+        tax_cents: tax.tax_cents,
+        tax_rate: tax.tax_rate,
+        out_of_state: outOfState,
+        gift_code: maskCode(card.code),
+        gift_cents: giftCents,
+        due_cents: dueCents,
+        changed: totalChanged,
+        card_left_cents: card.balance_cents - giftCents,
+        ship_address: ship ? shipping.address : '',
+      };
+      return { customer: typed, errors: {} as CustomerErrors, shipInvalid: [] as string[], payProblem: '', review: review as Review | null };
+    }
     let driver: ReturnType<typeof paymentDriver> | 'gift_card';
     try {
       driver = allOnCard ? 'gift_card' : paymentDriver(env);
     } catch (e) {
       console.error('Checkout is not set up', e instanceof Error ? e.message : e);
-      return fail(503, { customer: typed, errors: {} as typeof errors, payProblem: 'Card checkout is being set up right now. Your bag is safe. Please call the store to order, or try again later.' });
+      return back(503, {}, [], 'Card checkout is being set up right now. Your bag is safe. Please call the store to order, or try again later.');
     }
-    const isTest = driver === 'test' || testPaymentsOn(env) || !squareLive(env);
-    let order = await createOrder(locals.db, locals.settings, lines, customer, driver, isTest, {
-      ship,
-      ship_address: ship ? shipping.address : '',
-      shipping_cents: ship ? (shipCost ?? 0) : 0,
-    }, tax, giftCents);
+    let order = await createOrder(locals.db, locals.settings, lines, customer, driver, testOrder, { ship, ship_address: ship ? shipping.address : '', shipping_cents: shipCents }, tax, giftCents);
     if (card && !(await holdCard(locals.db, card.id, order.id, order.gift_card_cents))) {
       const restored = await cancelUnpaid(locals.db, order, 'The gift card balance changed.');
       if (restored) cookies.set(BAG_COOKIE, serializeBag(restored), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
-      return fail(409, { customer: typed, errors: { gift_code: 'That gift card’s balance just changed. Please try again.' } as typeof errors });
+      return back(409, { gift_code: 'That gift card’s balance just changed. Please try again.' });
     }
     if (driver === 'gift_card') {
       if (await markPaid(locals.db, order, `gift-card-${card!.code.slice(-4)}`)) console.log(await tellOwnerAboutOrder(env, s, (await findOrderById(locals.db, order.id))!));
@@ -98,7 +136,7 @@ export const actions: Actions = {
         console.error('Square payment link failed', order.number, e instanceof Error ? e.message : e);
         const restored = await cancelUnpaid(locals.db, order, 'Card checkout could not start.');
         if (restored) cookies.set(BAG_COOKIE, serializeBag(restored), { path: '/', httpOnly: true, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30 });
-        return fail(502, { customer: typed, errors: {} as typeof errors, payProblem: 'We couldn’t open the card checkout just now. Your bag is safe. Please try again in a minute, or call the store.' });
+        return back(502, {}, [], 'We couldn’t open the card checkout just now. Your bag is safe. Please try again in a minute, or call the store.');
       }
     }
     cookies.delete(BAG_COOKIE, { path: '/' });
@@ -106,23 +144,11 @@ export const actions: Actions = {
   },
 };
 
-async function freeStaleHolds(db: D1Database, env: App.Platform['env'], s: Settings, cardId: number): Promise<void> {
-  for (const id of await releaseStaleHolds(db, cardId)) {
-    const stale = await findOrderById(db, id);
-    if (!stale) continue;
-    try {
-      if (stale.payment_driver === 'square') {
-        if (!stale.provider_order_id || !stale.provider_link_id || !env.SQUARE_ACCESS_TOKEN) continue;
-        const ref = await squarePaidReference(env, stale.provider_order_id, stale.total_cents);
-        if (ref) {
-          if (await markPaid(db, stale, ref)) console.log(await tellOwnerAboutOrder(env, s, stale));
-          continue;
-        }
-        await deletePaymentLink(env, stale.provider_link_id);
-      }
-      await cancelUnpaid(db, stale, 'A newer checkout used the same gift card.');
-    } catch (e) {
-      console.error('Could not free gift card hold', stale.number, e instanceof Error ? e.message : e);
-    }
-  }
+function shipFieldsToFix(f: ShipFields): string[] {
+  const wrong: string[] = [];
+  if (f.ship_line1.length < 3) wrong.push('ship_line1');
+  if (f.ship_city.length < 2) wrong.push('ship_city');
+  if (!/^[A-Z]{2}$/.test(f.ship_state)) wrong.push('ship_state');
+  if (!/^\d{5}(-\d{4})?$/.test(f.ship_zip)) wrong.push('ship_zip');
+  return wrong;
 }

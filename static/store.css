@@ -260,7 +260,23 @@ form.co{display:grid;gap:14px}
 .field label{font-weight:600;font-size:15px}
 .field input,.field textarea,.field select{font:inherit;font-size:17px;border:1.5px solid #d9c2cc;border-radius:12px;padding:12px 14px;background:#fff;color:var(--ink);min-height:50px;width:100%}
 .field input:focus,.field textarea:focus{border-color:var(--hot);outline:3px solid rgba(207,63,122,.25);outline-offset:0}
-.field .err{color:#b0124a;font-size:14px}
+.field select:focus{border-color:var(--hot);outline:3px solid rgba(207,63,122,.25);outline-offset:0}
+.field [aria-invalid=true]{border-color:#b0124a;border-width:2px;background:#fff5f8}
+.field .err,fieldset>.err{color:#b0124a;font-size:14px;font-weight:600}
+.csz{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.csz>.field:first-child{grid-column:1/-1}
+@media(min-width:700px){.csz{grid-template-columns:1.3fr 1.2fr .8fr}.csz>.field:first-child{grid-column:auto}}
+.oneway{margin:0;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--blush)}
+.oneway small{display:block;color:var(--mute)}
+.sumrow{gap:12px}
+.sumrow small{color:var(--mute);font-size:13px}
+.sumrow.later span:last-child{color:var(--mute);font-size:14px;text-align:right}
+.review{max-width:620px;margin:0 auto}
+.review h3{margin:0 0 6px;font-size:22px}
+.review h3:focus{outline:none}
+.reviewwho{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0;padding-top:12px;border-top:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.reviewwho p{margin:0}
+@media(max-width:480px){.reviewwho{grid-template-columns:1fr}}
 .field .hint{color:var(--mute);font-size:13px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:420px){.two{grid-template-columns:1fr}}
@@ -487,7 +503,7 @@ form .leadbox{margin:0 0 14px}
 .menupanel{position:absolute;top:calc(100% + 6px);left:0;min-width:220px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(26,20,24,.22);padding:8px;display:flex;flex-direction:column;z-index:30}
 .menupanel a{display:block;padding:11px 14px;border-radius:9px;color:var(--ink);text-decoration:none;font-size:16px;font-weight:500;letter-spacing:.01em}
 .menupanel a:hover,.menupanel a:focus-visible{background:var(--blush);color:var(--deep)}
-@media(max-width:760px){header.top .wrap{flex-wrap:wrap;row-gap:0;padding-bottom:2px}header.top .brand{flex:1 1 calc(100% - 120px);min-width:0}nav{display:contents}.bagbtn{order:1}.shopmenu{order:2;margin-left:-13px}nav>a.navtax{order:3;display:block}.shopmenu .narrow-links{display:flex;flex-direction:column;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.menupanel{min-width:240px;max-height:70vh;overflow:auto}}
+@media(max-width:760px){header.top .wrap{flex-wrap:wrap;row-gap:0;padding-bottom:2px}header.top .brand{flex:1 1 calc(100% - 120px);min-width:0}nav{display:contents}.bagbtn{order:1}.shopmenu{order:2;margin-left:-13px}nav>a.navtax{order:3;display:block}.shopmenu .narrow-links{display:flex;flex-direction:column;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}.menupanel{min-width:240px;max-height:calc(100dvh - 170px);overflow:auto;padding:6px}.menupanel a{padding:9px 14px}}
 .colorpick{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}
 .colorpick label{font-weight:600;font-size:15px}
 .colorpick select{font:inherit;font-size:17px;min-height:50px;padding:10px 14px;border:1.5px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink)}
@@ -495,8 +511,9 @@ form .leadbox{margin:0 0 14px}
 .colorpick .needed{color:var(--deep);font-weight:600;font-size:15px}
 .add.pickcolor{display:block;text-align:center;text-decoration:none;line-height:24px}
 .giftcode{background:var(--blush);border:2px solid var(--gold);border-radius:18px;padding:18px;margin:16px 0;text-align:center}
-.giftcode .code{font:700 22px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;margin:12px 0;user-select:all;word-break:break-all}
+.giftcode .code{font:700 clamp(14px,4.6vw,22px)/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.04em;margin:12px 0 8px;user-select:all;white-space:nowrap}
+.giftcode .copycode{min-height:44px;margin:0 0 10px}
 .giftcode.void{opacity:.55;text-decoration:line-through}
-@media print{header,footer,.promo,.btn{display:none!important}}
+@media print{header,footer,.promo,.btn,.copycode{display:none!important}}
 [data-look=lady] .hero.dark .ribbon{z-index:1}
 [data-look=lady] .hero.dark:has(.ribbon):after{bottom:72px}

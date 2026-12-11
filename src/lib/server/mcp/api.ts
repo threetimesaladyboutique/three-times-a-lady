@@ -1,3 +1,4 @@
+import { isTestPayment } from '../testPayment';
 import { insufficientScope, type OAuthResourceAuth } from '@cloudflare/workers-oauth-provider';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { publicOrigin, STORE_SCOPE, type StoreEnv } from './env';
@@ -15,7 +16,7 @@ export const mcpApi = {
     if (ctx.props.via !== 'store_key' && !ctx.auth?.scope.includes(STORE_SCOPE)) {
       return ctx.auth ? insufficientScope(ctx.auth, [STORE_SCOPE]) : Response.json({ error: 'forbidden' }, { status: 403 });
     }
-    const server = buildServer({ db: env.DB, bucket: env.PHOTOS, origin: publicOrigin(env), mail: env });
+    const server = buildServer({ db: env.DB, bucket: env.PHOTOS, origin: publicOrigin(env), mail: env, square: env, testMode: isTestPayment(env) });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true, maxRequestBodySize: MAX_CALL_BYTES });
     await server.connect(transport);
     const response = await transport.handleRequest(request);

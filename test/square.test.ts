@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bagLines, parseBag } from '$lib/server/bag';
-import { createOrder, findOrder, setPaymentLink } from '$lib/server/orders';
+import { createOrder, findOrder, moveOrder, setPaymentLink } from '$lib/server/orders';
 import { paymentDriver, paymentUrl, realPaymentsOn, testPaymentsOn } from '$lib/server/payments';
-import { applySquareEvent, createPaymentLink, receiveSquareWebhook, squarePaidReference, squareReference, verifySquareSignature } from '$lib/server/square';
+import { applySquareEvent, cancelOrderAndLink, createPaymentLink, paidAfterCancel, receiveSquareWebhook, squarePaidReference, squareReference, verifySquareSignature } from '$lib/server/square';
 import { db, makePurse, settings, store } from './helpers';
 
 const shopper = { customer_name: 'Dana Smith', email: 'dana@example.com', phone: '870-555-0100', customer_note: '' };
@@ -140,6 +140,53 @@ describe('Square payments', () => {
     expect(after?.status).toBe('paid');
     expect(after?.payment_reference).toBe('PAY1');
     expect(await applySquareEvent(db, { type: 'payment.updated', data: { object: { payment: { id: 'X', status: 'COMPLETED', order_id: 'SOMEONE-ELSE' } } } })).toContain('not for this store');
+  });
+
+  it('closes the Square payment page when an unpaid order is cancelled, and cancels anyway if Square is down', async () => {
+    const calls: string[] = [];
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${String(input).replace('https://connect.squareupsandbox.com', '')}`);
+      return Response.json({});
+    });
+    const order = await setPaymentLink(db, await squareOrder(), 'SQ-CXL-1', 'https://square.link/u/c', 0, 'LINK-CXL-1');
+    const cancelled = await cancelOrderAndLink(sq, db, order.number, 'Changed her mind');
+    expect(calls).toEqual(['DELETE /v2/online-checkout/payment-links/LINK-CXL-1']);
+    expect(cancelled).toMatchObject({ status: 'cancelled', cancel_reason: 'Changed her mind' });
+
+    fetch.mockRejectedValue(new TypeError('network down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const second = await setPaymentLink(db, await squareOrder(), 'SQ-CXL-2', 'https://square.link/u/d', 0, 'LINK-CXL-2');
+    expect((await cancelOrderAndLink(sq, db, second.number)).status).toBe('cancelled');
+
+    calls.length = 0;
+    fetch.mockImplementation(async () => Response.json({}));
+    const paid = await setPaymentLink(db, await squareOrder(), 'SQ-CXL-3', 'https://square.link/u/e', 0, 'LINK-CXL-3');
+    await applySquareEvent(db, { type: 'payment.updated', data: { object: { payment: { id: 'PAY-CXL-3', status: 'COMPLETED', order_id: 'SQ-CXL-3', amount_money: { amount: 11600 } } } } });
+    expect((await cancelOrderAndLink(sq, db, paid.number, 'Out of stock')).status).toBe('cancelled');
+    expect(calls).toEqual([]);
+    await expect(cancelOrderAndLink(sq, db, 'NOPE-1')).rejects.toThrow('There is no order');
+  });
+
+  it('flags the order and emails the owner once when money comes in after a cancel', async () => {
+    const order = await setPaymentLink(db, await squareOrder(), 'SQ-LATE-1', 'https://square.link/u/l');
+    await moveOrder(db, order.number, 'cancelled', 'Gone');
+    const sent: { subject: string; text: string; to: string[] }[] = [];
+    await db.prepare("INSERT INTO settings (key, value) VALUES ('store', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ notify_emails: ['owner@example.com'], order_email_from: 'orders@shop.example' })).run();
+    const env = { ...sq, EMAIL: { send: async (m: (typeof sent)[number]) => void sent.push(m) } };
+    const body = JSON.stringify({ type: 'payment.updated', data: { object: { payment: { id: 'PAY-LATE', status: 'COMPLETED', order_id: 'SQ-LATE-1', amount_money: { amount: 11600 } } } } });
+    const post = async () => receiveSquareWebhook(db, env, new Request('https://shop.example/square/webhook', { method: 'POST', body, headers: { 'x-square-hmacsha256-signature': await sign('sig-key', 'https://shop.example/square/webhook', body) } }));
+    const first = await post();
+    expect(first.did).toContain('PAID AFTER CANCEL');
+    expect(first.did).toContain('owner emailed');
+    await post();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toEqual(['owner@example.com']);
+    expect(sent[0].subject).toContain(`Refund needed: cancelled order ${order.number}`);
+    expect(sent[0].text).toContain('$116.00');
+    const after = (await findOrder(db, order.number, order.access_key))!;
+    expect(after.status).toBe('cancelled');
+    expect(paidAfterCancel(after)).toBe(true);
+    await db.prepare("DELETE FROM settings WHERE key = 'store'").run();
   });
 
   it('records refunds made in Square once each', async () => {

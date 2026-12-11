@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { actions as purseActions } from '../src/routes/admin/purses/[id]/+page.server';
 import { bagLines, parseBag } from '$lib/server/bag';
 import { createOrder } from '$lib/server/orders';
-import { purse, setPhotoColor } from '$lib/server/owner/purses';
+import { changePurse, purse, setPhotoColor } from '$lib/server/owner/purses';
 import { recentChanges, undoChange } from '$lib/server/owner/history';
 import { photoForColor } from '$lib/photos';
 import { db, makePurse, settings, store } from './helpers';
@@ -24,6 +24,27 @@ describe('a photo for each color', () => {
     expect(photoForColor(photos, 'Black')?.key).toBe('a');
     expect(photoForColor(photos, '')?.key).toBe('a');
     expect(photoForColor([], 'Tan')).toBeUndefined();
+  });
+
+  it('shows an untagged photo, not another color’s, for a color with no photo of its own', () => {
+    const photos = [{ key: 'tan', color: 'Tan' }, { key: 'plain', color: '' }, { key: 'red', color: 'Red' }];
+    expect(photoForColor(photos, 'Black')?.key).toBe('plain');
+    expect(photoForColor(photos, 'red')?.key).toBe('red');
+    expect(photoForColor(photos, '')?.key).toBe('tan');
+    expect(photoForColor([{ key: 'tan', color: 'Tan' }], 'Black')?.key).toBe('tan');
+  });
+
+  it('untags photos of a color that is removed or renamed, and keeps the rest', async () => {
+    const { id, tan } = await twoPhotoPurse();
+    const cover = (await purse(db, id)).photos[0].id;
+    await setPhotoColor(db, cover, 'Black');
+    await setPhotoColor(db, tan, 'Tan');
+    await changePurse(db, id, { name: 'Two Tone Tote II' });
+    expect((await purse(db, id)).photos.map((p) => p.color)).toEqual(['Black', 'Tan']);
+    await changePurse(db, id, { colors: ['black', 'Camel'] });
+    expect((await purse(db, id)).photos.map((p) => p.color)).toEqual(['Black', '']);
+    await changePurse(db, id, { colors: [] });
+    expect((await purse(db, id)).photos.map((p) => p.color)).toEqual(['', '']);
   });
 
   it('only takes one of the purse’s colors, and saves it as the purse spells it', async () => {

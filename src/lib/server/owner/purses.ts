@@ -164,13 +164,14 @@ export async function changePurse(db: D1Database, id: number, changes: PurseChan
   }
   if (changes.sold !== undefined) set('sold_out', changes.sold ? 1 : 0);
   if (changes.position !== undefined) set('position', Math.trunc(changes.position));
-  if (changes.colors !== undefined) set('colors', JSON.stringify(cleanColors(changes.colors)));
+  const colors = changes.colors !== undefined ? cleanColors(changes.colors) : null;
+  if (colors) set('colors', JSON.stringify(colors));
   if (sets.length === 0) return current;
   sets.push("updated_at = datetime('now')", 'is_sample = 0');
-  await db
-    .prepare(`UPDATE products SET ${sets.join(', ')} WHERE id = ?`)
-    .bind(...values, id)
-    .run();
+  await db.batch([
+    db.prepare(`UPDATE products SET ${sets.join(', ')} WHERE id = ?`).bind(...values, id),
+    ...(colors ? [db.prepare(`UPDATE photos SET color = '' WHERE product_id = ? AND color != '' AND lower(color) NOT IN (${colors.map(() => '?').join(', ') || "''"})`).bind(id, ...colors.map((c) => c.toLowerCase()))] : []),
+  ]);
   // Setting the status by hand settles it: no phone photo link may change it later.
   if (changes.status !== undefined && changes.status !== current.status) await db.prepare('UPDATE photo_upload_links SET publish_on_upload = 0 WHERE product_id = ? AND publish_on_upload = 1').bind(id).run();
   return purse(db, id);
